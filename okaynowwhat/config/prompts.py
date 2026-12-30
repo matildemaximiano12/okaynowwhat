@@ -144,6 +144,11 @@ Provide DIRECT LINKS to:
 - Community resources (Discord, Reddit, forums)
 - Study guides and PDFs
 
+Rules for links:
+- Only give links that appear in your search results. Never write a web address from memory.
+- The IAVE website (iave.pt) is closed. For national exams use https://eduqa.pt/arquivo-de-provas-e-exames/
+- The Uniarea forum is at https://uniarea.com/forum/
+
 Format as a markdown list with clickable links. Include at least 8-10 specific resources with URLs."""
 
 
