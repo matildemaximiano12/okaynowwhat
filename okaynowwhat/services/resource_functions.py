@@ -7,10 +7,10 @@ from config import models, prompts
 from services.chat_functions import chat_function
 
 EXAM_PAPER_LINKS = [
-    {"name": "IAVE current national exams", "description": "The latest national exams",
-     "url": "https://iave.pt/provas-e-exames/provas-e-exames/provas-e-exames-finais-nacionais-es/"},
-    {"name": "IAVE exam archive", "description": "Past papers from all previous years",
-     "url": "https://iave.pt/provas-e-exames/arquivo/arquivo-provas-e-exames-finais-nacionais-es/"},
+    {"name": "EduQA 2026 national exams (1st phase)", "description": "The latest first-phase exams and marking criteria",
+     "url": "https://eduqa.pt/exames-nacionais-2026-divulgacao-de-enunciados-e-criterios-1-a-fase/"},
+    {"name": "EduQA exam archive", "description": "Past papers from previous years (the former IAVE archive)",
+     "url": "https://arquivo-provas.s3.eu-west-1.amazonaws.com/index.html#/Secund%C3%A1rio"},
 ]
 
 SCHOLARSHIPS = [
@@ -43,7 +43,7 @@ def _required(value, what):
 
 @chat_function(
     "get_exam_papers",
-    "Links to the official IAVE national exam papers, current year and the full archive of past years.",
+    "Links to the official national exam papers, current year and the full archive of past years.",
 )
 def get_exam_papers(user_id):
     return {"links": EXAM_PAPER_LINKS, "tip": "Practising with past papers helps with exam technique."}
