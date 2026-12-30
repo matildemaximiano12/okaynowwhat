@@ -78,7 +78,7 @@ CHANCE_WORDS = {"safe": "Safe", "target": "Target", "reach": "Reach", "unknown":
 
 # ---- sources shown under an answer --------------------------------------------------
 
-DGES_SITE = "https://www.dges.gov.pt"
+DGES_SITE = "https://iesuperior.pt"
 _DGES_FUNCTIONS = {"search_universities", "check_chances_for_degree", "check_program_requirements",
                    "find_safer_alternatives", "compare_saved_universities", "get_saved_universities"}
 _GRADE_FUNCTIONS = {"calculate_admission_grade", "read_uploaded_grades", "get_saved_grades"}
