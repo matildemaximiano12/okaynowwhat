@@ -91,3 +91,68 @@ It is interactive, needs no API key, and allows a coloured marker per program.
 | Login only | Login or guest mode | A student can try it before creating an account |
 
 ---
+
+## Technology Stack
+
+### Backend
+- **Language:** Python 3.11 to 3.13
+- **LLM provider:** Google Gemini, `gemini-3.8-flash`, through `google-genai`
+- **Database:** Neon Postgres in production (`psycopg`), SQLite locally
+- **Data processing:** pandas
+- **Authentication:** our own email and password login with `werkzeug` hashing, and Google sign-in (OAuth)
+
+### Frontend
+- **Framework:** Streamlit
+- **Map:** Folium, shown with `streamlit-folium`
+- **Styling:** custom CSS in `styles.py`: a navy and purple theme, Barlow for text, Chakra Petch for the login window, Pixelify Sans for the welcome title, and pixel-art avatars
+
+### Stack Overview
+
+| Area | Choice |
+|---|---|
+| Package manager | `uv` with `uv.lock`; every dependency pinned to an exact version |
+| Main packages | `streamlit` 1.68.0, `google-genai` 1.41.0, `langfuse` 5.3.0, `pandas` 3.1.2, `folium` 1.0.0, `streamlit-folium` 0.28.1, `psycopg` 3.3.10, `werkzeug` 3.1.9 |
+| Data collection | `requests`, `beautifulsoup4`, `xlrd` (the DGES files are `.xls`) |
+| Version control | Git and GitHub |
+| Secrets | `.env` locally, Streamlit Secrets in production |
+| Deployment | Streamlit Community Cloud, from the `main` branch |
+| Observability | Langfuse Cloud (EU) |
+| Tests | `pytest`, 186 offline tests, plus a 30-question evaluation set |
+
+### Function Calling
+
+The agent sees all 22 functions at every step and chooses among them. There is no router in front of it.
+
+| Group | Functions | Writes to the account |
+|---|---|---|
+| Grades | `calculate_admission_grade`, `get_saved_grades`, `read_uploaded_grades`, `check_chances_for_degree`, `compare_saved_universities` | no |
+| | `save_grades` | yes |
+| Universities | `search_universities`, `get_saved_universities` | no |
+| | `save_university`, `remove_saved_university` | yes |
+| Requirements | `check_program_requirements`, `find_safer_alternatives` | no |
+| Quizzes | `sector_quiz`, `degree_quiz` | no |
+| | `save_sector_result`, `save_degree_results` | yes |
+| Profile | `get_student_profile` | no |
+| | `update_student_profile` | yes |
+| Degree text | `search_degree_info` | no |
+| Resources | `get_exam_papers`, `get_scholarships`, `find_study_resources` | no |
+
+Twenty-one of the functions work on our own data or lists, or use Gemini for one task (the quizzes and grade reading). `find_study_resources` is the only one that searches the web, with Gemini's built-in Google Search.
+
+A function is registered with a decorator that holds its name, the description the model reads, and its typed parameters:
+
+```python
+@chat_function(
+    "save_university",
+    "Save a university program to the student's list. ...",
+    {"properties": {"course_code": {"type": "string"}, "institution_name": {"type": "string"}},
+     "required": ["course_code", "institution_name"]},
+    saves=True,
+)
+def save_university(user_id, course_code, institution_name):
+    ...
+```
+
+The parameters, return values and failures of each function are in [TOOLS.md](TOOLS.md).
+
+---
