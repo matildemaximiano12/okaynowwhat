@@ -121,7 +121,7 @@ def sources_for(events):
             for x in links[:2]:
                 add(x.get("title") or x["url"], x["url"])
             if not links:
-                add({"find_study_resources": "Web search for study resources", "get_exam_papers": "IAVE exam archive",
+                add({"find_study_resources": "Web search for study resources", "get_exam_papers": "EduQA exam archive",
                      "get_scholarships": "Scholarship pages (DGES, FCT, Erasmus+)"}[name])
     return out
 
