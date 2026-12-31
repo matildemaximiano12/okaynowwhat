@@ -156,3 +156,145 @@ def save_university(user_id, course_code, institution_name):
 The parameters, return values and failures of each function are in [TOOLS.md](TOOLS.md).
 
 ---
+
+## System Architecture
+
+### High-Level Overview
+
+```mermaid
+flowchart LR
+    S[Student] --> UI[pages/chat.py<br/>Streamlit chat and map]
+    UI --> E[services/chat_engine.py<br/>run_turn]
+    E <--> G[Gemini<br/>gemini-3.8-flash]
+    E --> D[services/chat_functions.py<br/>call_function]
+    D --> F[22 functions<br/>services/*_functions.py]
+    F --> Q[services/gemini_client.py<br/>transcripts, quizzes, web search]
+    Q <--> G
+    E --> C[config/<br/>models, prompts, schemas]
+    Q --> C
+    F --> DATA[(CSV and JSON files<br/>in data/)]
+    F --> DB[(Postgres or SQLite<br/>saved items, chats)]
+    E -. traces .-> L[Langfuse]
+    UI --> DB
+```
+
+### Folder Structure
+
+```
+okwhatnowfirstdraft/
+├── README.md
+├── .env.example                  # every environment variable
+├── pyproject.toml, uv.lock       # pinned dependencies
+├── requirements.txt              # what Streamlit Cloud installs
+├── docs/
+│   ├── ARCHITECTURE.md
+│   ├── TOOLS.md
+│   └── screenshots/
+└── careercorner-main 3/cctesting-main/careercorner2/
+    ├── zapp.py                   # entry point: login, guest mode, menu
+    ├── styles.py                 # CSS
+    ├── pages/
+    │   ├── chat.py               # the conversation, map and buttons
+    │   ├── saved.py              # quiz results, universities, grades, chats
+    │   └── privacy.py            # privacy notice and account deletion
+    ├── services/
+    │   ├── chat_engine.py        # the agent loop and GeminiAdapter
+    │   ├── chat_functions.py     # function registry and dispatcher
+    │   ├── grade_functions.py    # the 22 functions are in these seven files
+    │   ├── university_functions.py
+    │   ├── requirement_functions.py
+    │   ├── quiz_functions.py
+    │   ├── profile_functions.py
+    │   ├── degree_info_functions.py
+    │   ├── resource_functions.py
+    │   ├── grade_tools.py        # reading a transcript, grade ranges
+    │   ├── gemini_client.py      # Gemini calls outside the chat, retries
+    │   ├── chat_helpers.py       # source line, map points, chat titles
+    │   ├── authentication.py     # accounts and Google sign-in
+    │   ├── langfuse_helper.py    # who the signed-in student is
+    │   └── tracing.py            # Langfuse
+    ├── config/
+    │   ├── models.py             # model names, temperatures, limits
+    │   ├── prompts.py            # every prompt
+    │   └── schemas.py            # the shape of every structured answer
+    ├── utils/
+    │   ├── dges.py               # the programs table
+    │   ├── dges_requirements.py  # exams, weights, admission grade per program
+    │   ├── grades.py             # scales, averages, safe / target / reach
+    │   ├── degree_info.py        # BM25 search over degree pages
+    │   ├── database.py           # tables and queries
+    │   ├── db.py                 # Postgres or SQLite connection
+    │   ├── saved_data.py         # comparing saved universities
+    │   ├── privacy.py            # notices and account deletion
+    │   └── gemini_key.py         # finds the API key
+    ├── data/                     # DGES tables, degree pages, evaluation set, images
+    ├── scripts/                  # data collection and evaluation
+    └── tests/                    # pytest
+```
+
+### Layer Structure
+
+| Layer | Files | Its one job |
+|---|---|---|
+| **Interface** | `zapp.py`, `pages/`, `styles.py` | Draw the screen and pass the student's message on. It builds no prompt and decides nothing about the answer |
+| **Application logic** | `services/chat_engine.py`, `services/chat_functions.py`, `services/*_functions.py` | Run the conversation loop, decide which function runs, enforce the rules, build prompts from `config/` |
+| **AI access** | `GeminiAdapter` in `services/chat_engine.py`, `services/gemini_client.py` | Talk to Gemini: send, retry, return text and token counts |
+| **Tools and data** | `services/*_functions.py` over `utils/` | Read and change the data: DGES tables, grades, the database |
+| **Configuration** | `config/` | Model names, temperatures, prompts and schemas |
+
+There are two Gemini classes because they do different work. `GeminiAdapter` runs the agent and needs function calling and a model fallback. `GeminiClient` does one task per call (read a transcript, write a quiz question, search the web), usually with a JSON schema. Both use the same retry function, `with_retry`.
+
+### The Dispatcher
+
+Every function call from the model goes through `call_function`, in this order:
+
+1. An unknown function name returns an error.
+2. A function that saves is refused for a guest.
+3. Any `user_id` sent by the model is removed. The real one is added by the code.
+4. A missing required argument returns an error.
+5. Arguments the function does not declare are dropped.
+6. The function runs. Success returns `{"ok": true, "result": ...}`, and any exception returns `{"ok": false, "error": ...}`.
+
+---
+
+## Data Architecture
+
+| File in `data/` | Content | Built by |
+|---|---|---|
+| `universities_2026_1f.csv` | 1,170 programs at 171 institutions: code, institution, course, degree type, places filled, last-placed grade in 2026 and 2025, region, type, position | `_build_2026` in `utils/dges.py`, from the DGES first-phase results file |
+| `universities_2025_1f.csv` | 1,132 programs, the same for 2025, used for the trend | `scripts/build_dges_universities.py` |
+| `dges_requirements_2026.csv` | 1,170 programs: accepted exams, school and exam weights, minimum grades, 2023 and 2024 cut-offs, candidates and places in 2025, field of study (CNAEF) | Collected once from the DGES course pages |
+| `degree_info.json` | 174 degree pages: ULisboa 92, NOVA FCT 22, UPorto 60, and the website of every institution | `scripts/build_degree_info.py` |
+| `institution_coordinates.csv` | One town-level position per institution | Entered by hand, no geocoding service |
+| `eval_set.json` | 30 test questions with their expected results | Worked out from the DGES data |
+
+A program is identified by `course_code` plus `institution_name`, because the same code is used at several institutions. The tables are read once and kept in memory. The model never receives a whole table, only the rows a function returns.
+
+### Degree Descriptions
+
+`scripts/build_degree_info.py` collects the public course pages and can check them again:
+
+```bash
+python scripts/build_degree_info.py verify uporto      # also: nova-fct, ulisboa
+python scripts/build_degree_info.py refresh uporto     # collect that school again
+```
+
+`verify` compares the stored text with the live page. Minho, Aveiro and Coimbra are not included because their sites refuse automated requests, and we did not work around that. For a school that is not covered, `search_degree_info` returns "not covered" and the school's website.
+
+### How Chances Are Calculated
+
+All comparisons are on the 0-200 scale (`utils/grades.py`).
+
+1. **School average:** the average of the school grades (0-20), multiplied by 10. A student can give one average for a whole year instead of grades by subject.
+2. **Admission grade for one program:** the program's own weights, applied to the school average and to the best exam combination that program accepts (`utils/dges_requirements.py`).
+3. **Comparison** with the 2026 first-phase last-placed grade:
+
+| Result | Rule | Colour |
+|---|---|---|
+| Safe | 10 points or more above the cut-off | green |
+| Target | less than 10 above, or up to 10 below | yellow |
+| Reach | more than 10 points below | red |
+
+When no exam grades are known, the general admission average is used instead. For a program that is not safe, the function also returns the points missing, the exam average that would reach the cut-off, and what-if scenarios. This is arithmetic on the latest cut-off, not a prediction.
+
+---
