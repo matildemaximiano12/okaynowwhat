@@ -6,6 +6,7 @@ for the map: green (safe), yellow (target), red (reach), grey (no cut-off known)
 Searching needs no grade and no login; saving needs a login.
 """
 import math
+import re
 
 from services.chat_functions import chat_function
 from services.grade_functions import _grade_to_use
@@ -74,18 +75,63 @@ def program_from_row(row, grade_200=None):
 
 
 INSTITUTION_ALIASES = {"ulisboa": "universidade de lisboa", "uporto": "universidade do porto", "ucoimbra": "universidade de coimbra",
-                       "uminho": "universidade do minho", "uaveiro": "universidade de aveiro", "ist": "instituto superior tecnico"}
+                       "uminho": "universidade do minho", "uaveiro": "universidade de aveiro", "ist": "instituto superior tecnico",
+                       "ubi": "universidade da beira interior", "ualg": "universidade do algarve", "uevora": "universidade de evora",
+                       "utad": "universidade de tras-os-montes e alto douro", "unl": "universidade nova de lisboa"}
+_NOVA, _ULISBOA, _UPORTO, _UCOIMBRA = ("Universidade Nova de Lisboa - ", "Universidade de Lisboa - ", "Universidade do Porto - ",
+                                       "Universidade de Coimbra - ")
+SCHOOL_SHORT_NAMES = {  # every word on the left must be in the name given; the right side is the name in the DGES table
+    "nova fct": _NOVA + "Faculdade de Ciências e Tecnologia", "fct unl": _NOVA + "Faculdade de Ciências e Tecnologia",
+    "nova science technology": _NOVA + "Faculdade de Ciências e Tecnologia",
+    "nova sbe": _NOVA + "Faculdade de Economia", "nova business economics": _NOVA + "Faculdade de Economia",
+    "nova ims": _NOVA + "Instituto Superior de Estatística e Gestão de Informação",
+    "nova information management": _NOVA + "Instituto Superior de Estatística e Gestão de Informação",
+    "nova medical": _NOVA + "Faculdade de Ciências Médicas", "nova law": _NOVA + "Faculdade de Direito",
+    "fcsh": _NOVA + "Faculdade de Ciências Sociais e Humanas",
+    "ist taguspark": _ULISBOA + "Instituto Superior Técnico (Tagus Park)",
+    "tecnico taguspark": _ULISBOA + "Instituto Superior Técnico (Tagus Park)",
+    "ist": _ULISBOA + "Instituto Superior Técnico", "superior tecnico": _ULISBOA + "Instituto Superior Técnico",
+    "iseg": _ULISBOA + "Instituto Superior de Economia e Gestão",
+    "iscsp": _ULISBOA + "Instituto Superior de Ciências Sociais e Políticas",
+    "isa": _ULISBOA + "Instituto Superior de Agronomia", "igot": _ULISBOA + "Instituto de Geografia e Ordenamento do Território",
+    "fcul": _ULISBOA + "Faculdade de Ciências", "fdul": _ULISBOA + "Faculdade de Direito", "flul": _ULISBOA + "Faculdade de Letras",
+    "fmul": _ULISBOA + "Faculdade de Medicina", "fmh": _ULISBOA + "Faculdade de Motricidade Humana",
+    "ffulisboa": _ULISBOA + "Faculdade de Farmácia", "fbaul": _ULISBOA + "Faculdade de Belas-Artes",
+    "esel": _ULISBOA + "Escola Superior de Enfermagem",
+    "feup": _UPORTO + "Faculdade de Engenharia", "fep": _UPORTO + "FEP Faculdade de Economia e Gestão",
+    "fcup": _UPORTO + "Faculdade de Ciências", "fmup": _UPORTO + "Faculdade de Medicina", "fdup": _UPORTO + "Faculdade de Direito",
+    "flup": _UPORTO + "Faculdade de Letras", "faup": _UPORTO + "Faculdade de Arquitetura",
+    "fbaup": _UPORTO + "Faculdade de Belas-Artes", "ffup": _UPORTO + "Faculdade de Farmácia",
+    "fadeup": _UPORTO + "Faculdade de Desporto", "fpceup": _UPORTO + "Faculdade de Psicologia e de Ciências da Educação",
+    "icbas": _UPORTO + "Instituto de Ciências Biomédicas Abel Salazar", "esep": _UPORTO + "Escola Superior de Enfermagem",
+    "fctuc": _UCOIMBRA + "Faculdade de Ciências e Tecnologia", "feuc": _UCOIMBRA + "Faculdade de Economia",
+    "fduc": _UCOIMBRA + "Faculdade de Direito", "fmuc": _UCOIMBRA + "Faculdade de Medicina", "fluc": _UCOIMBRA + "Faculdade de Letras",
+    "isel": "Instituto Politécnico de Lisboa - Instituto Superior de Engenharia de Lisboa",
+    "iscal": "Instituto Politécnico de Lisboa - Instituto Superior de Contabilidade e Administração de Lisboa",
+    "escs": "Instituto Politécnico de Lisboa - Escola Superior de Comunicação Social",
+    "isep": "Instituto Politécnico do Porto - Instituto Superior de Engenharia do Porto",
+    "iscap": "Instituto Politécnico do Porto - Instituto Superior de Contabilidade e Administração do Porto",
+    "isec": "Instituto Politécnico de Coimbra - Instituto Superior de Engenharia de Coimbra",
+}
 _STOP_WORDS = {"de", "do", "da", "dos", "das", "e", "a", "o"}
 
 
+def _official_school(institution):
+    """The DGES name for a short school name ("NOVA FCT", "ISEG", "FEUP"), or None when it is not a known one."""
+    words = set(re.findall(r"\w+", normalize_text(institution)))
+    return next((name for short, name in SCHOOL_SHORT_NAMES.items() if set(short.split()) <= words), None)
+
+
 def _narrow_institution(matches, institution):
-    """Programs of the named school. The whole name is tried first; if that finds nothing, every word must appear."""
+    """Programs of the named school. The name is tried as written, then as a short name ("NOVA FCT"); if both find
+    nothing, every word must appear."""
     query = normalize_text(institution).strip()
     query = " ".join(INSTITUTION_ALIASES.get(word, word) for word in query.split())
     names = matches["institution_name"].apply(normalize_text)
-    hit = matches[names.str.contains(query, regex=False)]
-    if not hit.empty:
-        return hit
+    for name in (query, _official_school(institution)):
+        hit = matches[names.str.contains(normalize_text(name), regex=False)] if name else matches.iloc[0:0]
+        if not hit.empty:
+            return hit
     words = [w for w in query.split() if w not in _STOP_WORDS]
     if not words:
         return matches.iloc[0:0]
