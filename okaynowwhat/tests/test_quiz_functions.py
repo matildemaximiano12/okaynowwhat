@@ -57,7 +57,7 @@ class FakeModel:
         if kind in self.fail:
             raise RuntimeError("model down")
         if kind == "adaptive_career_question":
-            return f"Sector question {prompt.count('Q')}?"
+            return f"What is {WORDS[self.calls.count(kind) % 16]}?"
         if kind == "career_discovery_report":
             return REPORT
         if kind == "degree_quiz_candidates":
