@@ -81,21 +81,59 @@ def _language(value):
     return "Portuguese" if str(value or "").strip().lower().startswith(("pt", "port")) else "English"
 
 
+SECTOR_THEMES = [  # one per question, so two questions never ask about the same kind of thing
+    "an invented place", "a small object", "a sound or a colour", "a doorway or an entrance", "a made-up rule",
+    "the weather or the sky", "a character in a story", "a map or a journey", "a room or a building", "water or a plant",
+]
+_COMMON_WORDS = set("""
+the and you your are was were that this these those with without from into onto for not but its it's has have had having
+can could would will may might must does did done been being what which who whom whose where when why how there here then
+than one only just very more most some any each every all own out off over under about through between something someone
+nothing anyone if were made make makes making give given find found see seen look looks like feel feels imagine describe
+single would exactly entirely suddenly today inside doing discover object material sound colour color surprising grow grows
+place holding perfect
+que uma um uns umas dos das nos nas para por com sem sob sobre entre pelo pela como onde quando quem qual quais porque
+seu sua teu tua teus tuas ele ela eles elas isso isto esse essa este esta aquele aquela não mais muito apenas são está
+estás tem tens ter ser fosse existe poderia podes pode seria algo alguém nada cada todo toda dentro fora também imagina
+descreve encontras encontrar vês faz fazer descobres objeto material som cor cores cresce lugar
+""".split())
+
+
+def _picture_words(text):
+    """The words that make up a question's picture (island, jar, chest...), without the everyday words."""
+    words = re.findall(r"[^\W\d_]{3,}", (text or "").lower())
+    return {w.rstrip("s") for w in words if w not in _COMMON_WORDS}
+
+
+def _repeats(question, earlier):
+    """True when a question uses a picture word that an earlier question already used."""
+    return any(_picture_words(question) & _picture_words(old) for old in earlier)
+
+
 def _next_sector_question(answers, user_id, language="English"):
-    """The next question and whether the model wrote it in the student's language (a fixed fallback is English only)."""
+    """The next question and whether the model wrote it in the student's language (a fixed fallback is English only).
+
+    The model sees every earlier question and gets a new theme each time. A draft that reuses a picture from an
+    earlier question is thrown away (up to 3 tries), and then a fixed question is used instead."""
     q_num = len(answers)
-    context = ""
+    earlier = [a["question"] for a in answers]
+    context = f"This question must be about: {SECTOR_THEMES[q_num % len(SECTOR_THEMES)]}."
     if answers:
-        context = "Previous answers:\n" + "\n".join(
-            f"Q{a['number']}: {a['question']}\nA: {a['answer'][:100]}..." for a in answers[-3:])
+        context += "\n\nQuestions already asked (never reuse a place, object or image from them):\n" + "\n".join(
+            f"Q{a['number']}: {a['question']}" for a in answers)
+        context += "\n\nLatest answers:\n" + "\n".join(f"A{a['number']}: {a['answer'][:100]}" for a in answers[-3:])
     try:
-        question = _ask(prompts.sector_question_prompt(q_num + 1, SECTOR_QUESTIONS, context, language),
-                        prompts.SECTOR_QUESTION_SYSTEM, "adaptive_career_question", user_id).strip()
-        if question:
-            return question, True
+        for _ in range(3):
+            question = _ask(prompts.sector_question_prompt(q_num + 1, SECTOR_QUESTIONS, context, language),
+                            prompts.SECTOR_QUESTION_SYSTEM, "adaptive_career_question", user_id).strip()
+            if question and not _repeats(question, earlier):
+                return question, True
+            context += f"\n\nRejected because it repeats an earlier image: {question}"
     except Exception:
         pass
-    return FALLBACK_QUESTIONS[q_num % len(FALLBACK_QUESTIONS)], language == "English"
+    unused = [q for q in FALLBACK_QUESTIONS if q not in earlier]
+    fresh = [q for q in unused if not _repeats(q, earlier)]
+    return (fresh or unused or FALLBACK_QUESTIONS)[0], language == "English" 
 
 
 def _render_sector_report(data):
