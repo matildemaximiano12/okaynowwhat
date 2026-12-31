@@ -76,6 +76,8 @@ Fill in the fields of the answer:
 
 Rules:
 - Extract ALL visible subjects and grades of the student
+- If the document shows an overall average for a school year (for example "10th year average: 15" or "Média do 10.º ano: 15"),
+  add it to the list of that year with the subject written exactly as "Average of the year"
 - Grades are 0-20 scale for subjects, 0-200 for exams
 - In an exam results list the subject is in the header (for example "Disciplina: 635 Matemática A") and the
   "Pontos" column is the 0-200 grade ("Valores" is the same grade on the 0-20 scale). Use Pontos and write the
