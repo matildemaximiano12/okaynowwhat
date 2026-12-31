@@ -143,7 +143,7 @@ def functions_line(events):
     names, failed = [], set()
     for event in events or []:
         name = event.get("name")
-        if not name:
+        if not name or "Guests can't save" in str(event.get("error") or ""):  # refused on purpose, not a failure
             continue
         if name not in names:
             names.append(name)
