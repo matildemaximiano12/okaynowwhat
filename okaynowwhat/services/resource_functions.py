@@ -15,7 +15,7 @@ EXAM_PAPER_LINKS = [
 
 SCHOLARSHIPS = [
     {"name": "DGES Scholarships", "description": "Portuguese government scholarships for higher education",
-     "url": "https://iesuperior.pt/apoio-ao-estudante/"},},
+     "url": "https://iesuperior.pt/apoio-ao-estudante/"},
     {"name": "FCT Research Grants", "description": "Funding for research and postgraduate studies",
      "url": "https://www.fct.pt/apoios/bolsas/"},
     {"name": "Erasmus+ Mobility", "description": "Study abroad opportunities in Europe",
