@@ -163,6 +163,8 @@ def find_safer_alternatives(user_id, course_code, institution_name, region=None,
         if program["chance"] not in ("safe", "target") or not program["last_grade_200"]:
             continue
         program["your_admission_grade_200"] = result["admission_grade_200"]
+        if overall is not None:
+            program["exams_needed"] = exam_options_text(req)
         program["points_above_last_cutoff"] = round(result["admission_grade_200"] - program["last_grade_200"], 1)
         program["similarity"] = round(similar + (0.5 if same_field else 0), 2)
         program["why_similar"] = ("same field of study (" + (req.get("field") or "") + ")" if same_field else "similar name")
