@@ -253,7 +253,7 @@ def _render_map(key, result, user_id):
     points = h.map_points(result)
     caption = f"Showing {result.get('shown', len(universities))} of {result.get('total_found', len(universities))} programs."
     if result.get("grade_used_200") is not None:
-        caption += f" Compared with your grade of {result['grade_used_200']:.1f}/200. {LEGEND}"
+        caption += f" Compared with your grade of {result['grade_used_200']:g}/200. {LEGEND}"
     st.caption(caption)
 
     clicked = None
