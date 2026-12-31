@@ -407,8 +407,8 @@ def apply_custom_css(
         border-color: {TEXT} rgba(255, 255, 255, 0.25) rgba(255, 255, 255, 0.25) rgba(255, 255, 255, 0.25) !important;
     }}
 
-    .stTabs [data-baseweb="tab"],
-    .stTabs [data-baseweb="tab"] p {{
+    .stTabs [role="tab"],
+    .stTabs [role="tab"] p {{
         color: {TEXT} !important;
     }}
 
