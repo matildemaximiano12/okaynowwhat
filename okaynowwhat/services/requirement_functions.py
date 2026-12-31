@@ -121,16 +121,22 @@ def _similarity(a, b):
         "institution_name": {"type": "string", "description": "Institution name of that program"},
         "region": {"type": "string", "description": "Optional region or city to stay in, e.g. Lisbon"},
         "entries": ENTRIES,
+        "grade_200": {"type": "number", "description": "The student's overall admission grade (0-200). Use it when they give one overall grade and no separate school and exam grades"},
         "limit": {"type": "integer", "description": "How many alternatives (default 6, max 12)"}},
      "required": ["course_code", "institution_name"]},
 )
-def find_safer_alternatives(user_id, course_code, institution_name, region=None, entries=None, limit=6):
+def find_safer_alternatives(user_id, course_code, institution_name, region=None, entries=None, limit=6, grade_200=None):
     row = find_program(course_code, institution_name)
     if row is None:
         return {"error": "That program was not found. Search again and use the exact course_code and institution_name."}
     data = _combined(user_id, entries, None, None)
+    overall = None  # one overall grade, used only when the separate grades are not known
     if not _has_grades(data):
-        return {"error": "No grades known yet. Ask the student for their grades first."}
+        if grade_200 is None:
+            return {"error": "No grades known yet. Ask the student for their grades first."}
+        overall = float(grade_200)
+        if not 0 <= overall <= 200:
+            return {"error": "The overall grade must be between 0 and 200."}
     target = program_from_row(row)
     target_req = requirements_for(course_code, institution_name)
     field = target_req and target_req.get("cnaef")
@@ -153,7 +159,11 @@ def find_safer_alternatives(user_id, course_code, institution_name, region=None,
         same_field = bool(field) and req.get("cnaef") == field
         if not (same_field or similar >= 0.5):
             continue
-        result = admission_for(req, school, exams)
+        if overall is None:
+            result = admission_for(req, school, exams)
+        else:
+            result = {"status": "ok", "admission_grade_200": overall,
+                      "meets_minimums": overall >= (req.get("min_application") or 0)}
         if result["status"] == "needs_exam":
             missing_exam += 1
             continue
@@ -176,8 +186,10 @@ def find_safer_alternatives(user_id, course_code, institution_name, region=None,
                               "last_grade_200": target["last_grade_200"]},
            "alternatives_found": len(found), "shown": len(shown), "total_found": len(found),
            "without_map_pin": sum(1 for p in shown if p["coordinates"] is None),
-           "grade_used_200": None, "universities": shown, "display": "map", "map_open": True,
-           "note": "Chance is worked out with each program's own exams and weights. Similar means the same DGES field or a similar name; check the content of each degree."}
+           "grade_used_200": overall, "universities": shown, "display": "map", "map_open": True,
+           "note": ("Chance is worked out with each program's own exams and weights. " if overall is None else
+                    "Chance compares one overall grade with each cut-off. Each program has its own exams and weights, so ask "
+                    "for the school average and exam grades to be exact. ") + "Similar means the same DGES field or a similar name; check the content of each degree."}
     if missing_exam:
         out["skipped_because_exam_missing"] = missing_exam
     if not shown:
