@@ -63,7 +63,7 @@ def _universities(user_id):
         return
     grade = result.get("grade_used_200")
     if grade is not None:
-        st.caption(f"Your admission average is {grade:.1f}/200. Where your exam grades allow it, each chance uses that "
+        st.caption(f"Your admission average is {grade:g}/200. Where your exam grades allow it, each chance uses that "
                    "program's own exams and weights. A past cut-off does not guarantee the next one.")
     for i, uni in enumerate(items):
         left, right = st.columns([5, 1])
@@ -85,7 +85,7 @@ def _grades(user_id):
     if not result.get("has_grades"):
         st.caption("No grades saved yet. Tell the chat your grades or attach a screenshot, and ask it to save them.")
         return
-    st.metric("Admission average (CIF)", f"{result['cif_200']:.1f} / 200", f"{result['cif_200'] / 10:.2f} / 20",
+    st.metric("Admission average (CIF)", f"{result['cif_200']:g} / 200", f"{result['cif_200'] / 10:.2f} / 20",
               delta_color="off")
     for period, label in (("10th", "10th grade"), ("11th", "11th grade"), ("12th", "12th grade"), ("exams", "National exams")):
         subjects = (result.get("grades_data", {}).get("grades", {}) or {}).get(period) or {}
