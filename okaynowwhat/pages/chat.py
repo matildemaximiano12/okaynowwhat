@@ -140,7 +140,7 @@ def _with_maps(answer, events):
     out = answer
     for event in events or []:
         result = event.get("result") or {}
-        if event.get("ok") and result.get("display") == "map":
+        if event.get("ok") and isinstance(result, dict) and result.get("display") == "map":
             blob = base64.b64encode(zlib.compress(json.dumps(result).encode("utf-8"))).decode("ascii")
             out += f"\n{MAP_MARK}{blob}-->"
     sources = h.sources_for(events)
@@ -291,7 +291,7 @@ def _render_message(index, message, user_id, is_last=False):
         st.markdown(message["content"])
         for j, event in enumerate(message.get("events", [])):
             result = event.get("result") or {}
-            if event.get("ok") and result.get("display") == "map":
+            if event.get("ok") and isinstance(result, dict) and result.get("display") == "map":
                 _render_map(f"{index}_{j}", result, user_id)
         if message["role"] == "assistant" and not message.get("opening"):
             line = h.sources_line(h.sources_for(message.get("events", [])))
