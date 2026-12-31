@@ -207,7 +207,10 @@ def grades_to_entries(grades):
             if not 0 <= grade <= scale:
                 skipped.append(f"{name} ({key}): {value}")
                 continue
-            entries.append({"name": str(name).strip(), "grade": grade, "period": key})
+            entry = {"name": str(name).strip(), "grade": grade, "period": key}
+            if key != "exam" and entry["name"].lower() == "average of the year":
+                entry["year_average"] = True  # the average of the whole year, not a subject
+            entries.append(entry)
     return entries, skipped
 
 
