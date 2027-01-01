@@ -3,12 +3,15 @@
 CHAT_MODEL = "gemini-3.8-flash"      # the agent the student talks to
 GRADES_MODEL = "gemini-3.8-flash"    # reading transcripts and running the quizzes
 SEARCH_MODEL = "gemini-3.8-flash"    # the web search for study resources
+BACKUP_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")  # asked in this order when the model above does not answer
+REST_SECONDS = 300                   # a model that did not answer is skipped for this long, then tried again
+THINKING_LEVEL = "low"               # low, medium or high: lower answers faster (3.8 Flash cannot switch thinking off)
 
 CHAT_TEMPERATURE = 0.4
 MAX_ROUNDS = 6                       # most model calls for one student message
 MODEL_RETRIES = 2                    # tries per model call on a temporary server error (500 or 503)
 RETRY_WAIT = (2, 5, 10)              # seconds to wait before a retry
-CHAT_TIMEOUT_MS = 15_000             # a chat or quiz call that takes longer is stopped 
+CHAT_TIMEOUT_MS = 12_000             # a chat or quiz call that takes longer is stopped 
 SLOW_TIMEOUT_MS = 60_000             # the same for reading a file and for the web search, which really take longer
 
 # One temperature per kind of model call outside the chat.
