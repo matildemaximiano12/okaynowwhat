@@ -4,7 +4,9 @@ CHAT_MODEL = "gemini-3.8-flash"      # the agent the student talks to
 GRADES_MODEL = "gemini-3.8-flash"    # reading transcripts and running the quizzes
 SEARCH_MODEL = "gemini-3.8-flash"    # the web search for study resources
 BACKUP_MODELS = ("gemini-3.6-flash", "gemini-3.5-flash-lite")  # asked in this order when the model above does not answer
-REST_SECONDS = 300                   # a model that did not answer is skipped for this long, then tried again
+REST_SECONDS = 300                   # a model that was too slow is skipped for this long, then tried again
+BUSY_SECONDS = 30                    # the same for a model that said at once that it is busy
+GIVE_UP_SECONDS = 25                 # after this long without an answer, the models are not asked a second time
 THINKING_LEVEL = "low"               # low, medium or high: lower answers faster (3.8 Flash cannot switch thinking off)
 
 CHAT_TEMPERATURE = 0.4
