@@ -10,20 +10,26 @@ One class, GeminiClient, with three calls (text, text plus a file, and a web sea
 The chat agent has its own adapter, GeminiAdapter in services/chat_engine.py, because it needs function calling.
 """
 import time
-
-from config.models import MODEL_RETRIES, RETRY_WAIT
+from config.models import CHAT_TIMEOUT_MS, MODEL_RETRIES, RETRY_WAIT, SLOW_TIMEOUT_MS
 from services import tracing
 
 TEMPORARY_ERRORS = (500, 503)  # the server is briefly busy; asking again is safe because a model call changes nothing
 
 
-def with_retry(call, tries=MODEL_RETRIES):
-    """call(), tried again after a short wait when Gemini has a temporary server error. Other errors are raised at once."""
+def timed_out(exc):
+    """True when Gemini did not answer within the time limit."""
+    return getattr(exc, "code", None) == 504 or "Timeout" in type(exc).__name__
+
+
+def with_retry(call, tries=MODEL_RETRIES, retry_timeouts=True):
+    """call(), tried again after a short wait when Gemini has a temporary server error or does not answer in time.
+    Other errors are raised at once."""
     for attempt in range(tries):
         try:
             return call()
         except Exception as exc:
-            if getattr(exc, "code", None) not in TEMPORARY_ERRORS or attempt == tries - 1:
+            temporary = getattr(exc, "code", None) in TEMPORARY_ERRORS or (retry_timeouts and timed_out(exc))
+            if not temporary or attempt == tries - 1:
                 raise
             time.sleep(RETRY_WAIT[min(attempt, len(RETRY_WAIT) - 1)])
 
@@ -61,6 +67,9 @@ class GeminiClient:
         return self._traced_call(name, contents, shown_input, config, meta).text or ""
 
     def _traced_call(self, name, contents, shown_input, config, meta):
+        from google.genai import types
+        limit = CHAT_TIMEOUT_MS if name == "gemini_generate_content" else SLOW_TIMEOUT_MS
+        config.http_options = types.HttpOptions(timeout=limit)
         with tracing.span(name, as_type="generation", model=self.model, input=shown_input, metadata=meta) as step:
             try:
                 response = with_retry(lambda: self.client.models.generate_content(
