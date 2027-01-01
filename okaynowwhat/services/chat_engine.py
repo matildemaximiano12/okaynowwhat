@@ -9,7 +9,7 @@ generate() method.
 import json
 
 from services import chat_functions, tracing
-from services.gemini_client import timed_out, with_retry
+from services.gemini_client import ask_models, http_options
 
 from config.models import CHAT_MODEL as MODEL_NAME, CHAT_TEMPERATURE as TEMPERATURE
 from config.models import CHAT_TIMEOUT_MS, MAX_ROUNDS
@@ -44,7 +44,7 @@ class GeminiAdapter:
     def __init__(self, api_key, model=MODEL_NAME):
         from google import genai
 
-        self.client = genai.Client(api_key=api_key, http_options={"timeout": CHAT_TIMEOUT_MS})
+        self.client = genai.Client(api_key=api_key)
         self.model = model
 
     def _contents(self, messages):
@@ -69,47 +69,18 @@ class GeminiAdapter:
             out.append(types.Content(role=m["role"], parts=parts))
         return out
 
-    def _call(self, model, contents, config):
-        # a stalled model is not asked again: generate() goes straight to another one, which is faster for the student
-        return with_retry(lambda: self.client.models.generate_content(model=model, contents=contents, config=config),
-                          retry_timeouts=False)
-
-    def _other_models(self):
-        """Other text models this key can use, Flash ones first, newest names first."""
-        try:
-            names = [m.name.replace("models/", "") for m in self.client.models.list()
-                     if "generateContent" in (getattr(m, "supported_actions", None) or ["generateContent"])]
-        except Exception:
-            return []
-        names = [n for n in names if n != self.model and n.startswith("gemini") and "flash" in n
-                 and not any(x in n for x in ("image", "tts", "live", "audio", "embedding", "thinking", "robotics"))]
-        return sorted(names, reverse=True)[:2]
-
     def generate(self, messages, system_instruction, function_declarations):
         from google.genai import types
 
         tool = types.Tool(function_declarations=[types.FunctionDeclaration(**api_declaration(d)) for d in function_declarations])
         config = types.GenerateContentConfig(
             system_instruction=system_instruction, tools=[tool], temperature=TEMPERATURE,
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
+            http_options=types.HttpOptions(**http_options(CHAT_TIMEOUT_MS)),
             automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
         )
         contents = self._contents(messages)
-        try:
-            response = self._call(self.model, contents, config)
-        except Exception as exc:
-            if getattr(exc, "code", None) not in (404, 500, 503) and not timed_out(exc):
-                raise
-            response = None
-            for other in self._other_models():  # the main model is unavailable: try the other Flash models
-                try:
-                    response = self._call(other, contents, config)
-                    self.model = other
-                    break
-                except Exception:
-                    continue
-            if response is None:
-                raise exc
+        model, response = ask_models(self.model, lambda name: self.client.models.generate_content(
+            model=name, contents=contents, config=config))
         content = response.candidates[0].content if response.candidates else None
         calls = [{"name": c.name, "args": _plain(dict(c.args or {}))} for c in (response.function_calls or [])]
         text = "".join(p.text for p in (content.parts if content else []) if getattr(p, "text", None) and not getattr(p, "thought", False))
@@ -118,7 +89,7 @@ class GeminiAdapter:
         if meta is not None:
             usage = {"input": meta.prompt_token_count or 0, "output": meta.candidates_token_count or 0,
                      "total": meta.total_token_count or 0}
-        return {"text": text.strip(), "calls": calls, "raw": content, "usage": usage, "model": self.model}
+        return {"text": text.strip(), "calls": calls, "raw": content, "usage": usage, "model": model}
 
 
 def _saved_profile(user_id, session):
