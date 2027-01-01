@@ -510,3 +510,119 @@ sequenceDiagram
 3. Gemini answers with text or with one or more function calls. Each call goes through the dispatcher and its result goes back to Gemini. This repeats for at most 6 rounds.
 4. The page shows the text. The sources come only from functions that ran successfully, and the map is drawn from the structured results, not from the model's text.
 5. The chat is stored for a signed-in student.
+
+### Example: one question that chains three functions
+
+*"I have a 14 average and 130 in Matemática A. Can I get into Gestão at ISEG? If not, show me safer options in Lisbon."*
+
+1. `search_universities` finds the program and its code.
+2. `check_program_requirements` applies the program's formula, 50% school and 50% exams: an admission grade of 135.0 against a cut-off of 168.6, so it is a reach, 33.6 points short.
+3. `find_safer_alternatives` finds similar programs in Lisbon where this student is safe or on target.
+4. Gemini explains the result, and the page draws the map.
+
+### Example: the career quiz
+
+1. The student agrees to the quiz. It has 10 questions.
+2. Each question has its own theme (`SECTOR_THEMES` in `services/quiz_functions.py`): an invented place, a small object, the weather, and so on.
+3. The model sees every earlier question. Our code rejects a draft that reuses a picture from an earlier one (an island, a jar) and asks again. After three rejected drafts a fixed question is used.
+4. After the last answer, Gemini writes the report: one to three sectors that add up to 100%.
+
+### Example: the degree quiz
+
+1. The student names a field and agrees to the quiz.
+2. Gemini chooses which of the real DGES degree names belong to that field. Our code keeps only names that exist in the table.
+3. For each question, Gemini picks a theme that has not been used yet. Our code rejects a repeated theme or a reworded question and asks again.
+4. After each answer, Gemini says which degrees no longer fit. Our code always keeps at least 3.
+5. After 3 to 12 questions, Gemini picks the best 3 and gives a reason for each. The universities and grades under each degree come from the DGES table.
+
+**Shortcut:** from the second question on, a quiz question is shown exactly as the function returns it (`direct_reply`), with no extra model call to repeat it. This saves about 9 seconds per question.
+
+---
+
+## AI Integration
+
+### Model Settings
+
+| Setting (`config/models.py`) | Value | Used for |
+|---|---|---|
+| `CHAT_MODEL` | `gemini-3.8-flash` | The agent |
+| `GRADES_MODEL` | `gemini-3.8-flash` | Reading transcripts and running the quizzes |
+| `SEARCH_MODEL` | `gemini-3.8-flash` | Web search for study resources |
+| `MAX_ROUNDS` | 6 | Most model calls for one message |
+| `BACKUP_MODELS` | `gemini-3.6-flash`, `gemini-3.5-flash-lite` | Asked in this order when the main model does not answer |
+| `CHAT_TIMEOUT_MS` | 12 seconds | Time limit for a chat or quiz call |
+| `SLOW_TIMEOUT_MS` | 60 seconds | Time limit for reading a file and for the web search |
+| `REST_SECONDS` | 300 | How long a model that did not answer is skipped |
+| `THINKING_LEVEL` | `low` | How much the model reasons before it answers |
+| `MODEL_RETRIES` | 2 | Tries per model call on a temporary server error |
+
+Thinking is set to `low` to keep replies fast. Gemini 3.8 Flash cannot switch it off completely.
+
+### Feature-Level AI Configuration
+
+| Feature | Temp | Answer | Prompt strategy | Rationale |
+|---|---|---|---|---|
+| **Chat agent** | 0.4 | Text or function calls | Rules for facts, saving, quizzes, scales and tone | Natural conversation, but steady when choosing functions |
+| **Grade reading** | 0.1 | `PORTUGUESE_GRADES` | Extract every grade, never guess, read only the student's own row | Numbers must be exact |
+| **Career quiz: question** | 0.8 | Text | Abstract, imaginative question on a new theme, with no mention of school or work | Variety matters most |
+| **Career quiz: report** | 0.6 | `SECTOR_REPORT` | One to three sectors adding up to 100%, with evidence from the answers | Some interpretation, fixed shape |
+| **Degree quiz: candidates** | 0.2 | `DEGREE_CANDIDATES` | Choose from the real list of degree names | A selection task |
+| **Degree quiz: question** | 0.6 | `DEGREE_QUESTION` | One unused theme, under 20 words, never names a degree | Varied wording within strict rules |
+| **Degree quiz: elimination** | 0.2 | `DEGREE_ELIMINATE` | Name only degrees that clearly do not fit | Consistent decisions |
+| **Degree quiz: final three** | 0.3 | `DEGREE_FINAL` | Best three, each with a reason from the answers | Consistent, with readable reasons |
+| **Study resources** | default | Text and links | Google Search for free resources | Grounded in search results |
+| **Admission grade, chances, search** | no AI | | Python over the DGES tables | A model should not do arithmetic that decides an answer |
+
+### Prompt Organization
+
+Every prompt is in `config/prompts.py`:
+
+| Group | Prompts |
+|---|---|
+| Chat agent | `OPENING_MESSAGE`, `SYSTEM_PROMPT` |
+| Grade reading | `portuguese_grades_prompt` (`INTERNATIONAL_GRADES_PROMPT` is there for a later extension and the chat does not use it) |
+| Career quiz | `sector_question_prompt`, `sector_report_prompt` |
+| Degree quiz | `degree_candidates_prompt`, `degree_question_prompt`, `degree_eliminate_prompt`, `degree_final_prompt`, `DEGREE_DIMENSIONS` |
+| Study resources | `study_resources_prompt` |
+
+The system prompt has four parts: what the model knows (only what functions return), what it can do, how to run a conversation, and style. Its most important rules are to ask at most one question at a time, never start a quiz the student has not chosen, save only after the student agrees, never call an admission guaranteed, and reply in the student's language.
+
+### Common Patterns
+
+**A model call whose answer our code uses:**
+
+```python
+answer = _ask(prompts.degree_eliminate_prompt(field, remaining, question, reply),
+              prompts.JSON_SYSTEM, "degree_quiz_eliminate", user_id,
+              schema=schemas.DEGREE_ELIMINATE)
+data = _parse_json(answer)
+```
+
+The text comes from `prompts`, the temperature from `models.TEMPERATURES["degree_quiz_eliminate"]`, and the shape from `schemas`. The names in the answer are then checked against the real list before they are used.
+
+**Time limit and backup models:**
+
+```python
+model, response = ask_models(CHAT_MODEL, lambda name: client.models.generate_content(
+    model=name, contents=contents, config=config))
+```
+
+`ask_models` calls the main model and then the backups, until one answers, and returns the name of the model that did.
+
+---
+
+## Error Handling
+
+| What fails | What happens |
+|---|---|
+| Gemini returns 500 or 503 | The call is tried once more after 2 seconds. This is safe, because a model call changes nothing |
+| A model still fails, is retired (404), is over its quota (429), or passes its time limit | The next model in `BACKUP_MODELS` is asked. The one that failed is skipped for 5 minutes and then tried again. The trace shows which model answered |
+| Every model fails | The student sees "I couldn't reach the AI just now", and the trace ends as `error` |
+| A function raises an error | The model receives `ok: false` with the message and explains it |
+| The model keeps calling functions for 6 rounds | The student is asked to try again in smaller steps, and the trace ends as `round_limit` |
+| The model cannot write a career quiz question, or keeps repeating an earlier one | A fixed question is used |
+| No new degree quiz question is left | The quiz ends with results instead of repeating a theme |
+| Saved data cannot be read | An error message. Nothing is overwritten |
+| Langfuse fails, is slow or has no keys | The reply waits at most 1 second for the trace to be sent. The rest is sent in the background |
+
+---
