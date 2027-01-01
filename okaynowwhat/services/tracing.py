@@ -6,6 +6,7 @@ A tracing problem must never change the answer or repeat a model call, so every 
 import contextlib
 import hashlib
 import os
+import threading
 
 # Langfuse Cloud, EU region (where the course asks us to keep traces). LANGFUSE_HOST overrides it.
 DEFAULT_HOST = "https://cloud.langfuse.com"
@@ -201,7 +202,9 @@ def flush():
     lf = client()
     if lf is not None:
         try:
-            lf.flush()
+            sending = threading.Thread(target=lf.flush, daemon=True)
+            sending.start()
+            sending.join(timeout=1)  # the student waits at most 1 second for the log; the rest is sent in the background
         except Exception:
             pass
 
