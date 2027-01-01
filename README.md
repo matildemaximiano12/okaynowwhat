@@ -268,7 +268,6 @@ The app tells students at login and in the chat that they are talking to an AI s
 
 - Data: DGES first-phase placement results and entrance requirements. DGES was replaced by the Instituto para o Ensino Superior (https://iesuperior.pt); we keep the name DGES because the files were published on the DGES site; degree descriptions from the public pages of Universidade de Lisboa, NOVA FCT and Universidade do Porto, kept with their source links.
 - Libraries and services: Streamlit, Google Gemini through the `google-genai` SDK, Langfuse, Folium, Neon Postgres, and the others pinned in `pyproject.toml`.
-- Earlier version: the app grew from our own first draft, "Career Corner".
 - No code was taken from other projects. The code is our own, apart from the libraries above.
 
 ## License
