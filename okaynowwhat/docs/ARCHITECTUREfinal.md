@@ -437,3 +437,76 @@ After that: a connection pool, because each query opens its own connection today
 
 ---
 
+## File Overview and Responsibilities
+
+| File | Purpose |
+|---|---|
+| `zapp.py` | **Entry point:** login window, Google sign-in callback, guest mode, menu |
+| `styles.py` | **Theme:** colours, fonts, chat bubbles, backgrounds |
+| `pages/chat.py` | **Chat page:** messages, attached files, map and program cards, sources, functions used, saving the conversation |
+| `pages/saved.py` | **Saved page:** quiz results, universities, grades and chats, with open and remove buttons |
+| `pages/privacy.py` | **Privacy page:** what is kept, and "Delete my account and data" |
+| `services/chat_engine.py` | **The agent:** `run_turn` (at most 6 rounds) and `GeminiAdapter` |
+| `services/chat_functions.py` | **Registry and dispatcher** for the 22 functions |
+| `services/grade_functions.py` | Grade functions for the agent |
+| `services/university_functions.py` | Search, save, list and remove programs |
+| `services/requirement_functions.py` | Requirements for one program, what-if scenarios, safer alternatives |
+| `services/quiz_functions.py` | Both quizzes and saving their results |
+| `services/profile_functions.py` | What the assistant remembers about the student |
+| `services/degree_info_functions.py` | Degree descriptions |
+| `services/resource_functions.py` | Exam papers, scholarships, study resources |
+| `services/grade_tools.py` | Reading a transcript with Gemini, finding the student's row in a class list, grade ranges |
+| `services/gemini_client.py` | Gemini calls outside the chat, structured output, web search, and `ask_models`: retries, time limits and backup models |
+| `services/chat_helpers.py` | Source line, functions line, map points, chat titles, follow-up buttons |
+| `services/authentication.py` | Accounts, password rules, Google sign-in link |
+| `services/langfuse_helper.py` | `get_user_id`: one id per student |
+| `services/tracing.py` | Traces, scrambled ids, deletion of traces |
+| `config/models.py` | Model names, backup models, time limits, thinking level, temperatures, rounds, retries |
+| `config/prompts.py` | Every prompt text |
+| `config/schemas.py` | The JSON shape of every structured answer |
+| `utils/dges.py` | The programs table and text matching without accents |
+| `utils/dges_requirements.py` | Exams, weights, minimums and the admission grade of one program |
+| `utils/grades.py` | Scales, averages, comparison with a cut-off |
+| `utils/degree_info.py` | BM25 search over the degree pages |
+| `utils/database.py`, `utils/db.py` | Tables and queries, and the connection |
+| `utils/saved_data.py` | Comparing saved universities with a grade |
+| `utils/privacy.py` | Notice texts and account deletion |
+| `utils/gemini_key.py` | Finds the Gemini key in the environment or in Streamlit Secrets |
+| `scripts/build_dges_universities.py` | Builds the 2025 programs table |
+| `scripts/build_degree_info.py` | Collects and verifies degree pages |
+| `scripts/run_eval.py` | Runs the evaluation set against the real model |
+
+---
+
+## Data Flow
+
+### One message, step by step
+
+```mermaid
+sequenceDiagram
+    participant S as Student
+    participant P as pages/chat.py
+    participant E as chat_engine.run_turn
+    participant G as Gemini
+    participant D as call_function
+    participant T as Function and data
+    S->>P: message, with an optional file
+    P->>E: history, message, user id, files
+    loop at most 6 rounds
+        E->>G: system prompt, conversation, 22 declarations
+        G-->>E: function call(s) or final text
+        E->>D: name and arguments
+        D->>T: run with the real user id
+        T-->>D: result
+        D-->>E: ok and result, or error
+    end
+    E-->>P: text and list of functions that ran
+    P->>S: answer, sources, functions used, map
+    P->>P: save the chat if signed in
+```
+
+1. `pages/chat.py` passes the message, the earlier turns and any attached files to `run_turn`.
+2. `run_turn` adds the system prompt and one line saying whether the student is a guest or signed in. For a signed-in student it also adds the saved profile, which saves one round of asking for it. During a quiz it adds the question that is waiting for an answer, so the model passes the answer to the quiz and does not invent a question.
+3. Gemini answers with text or with one or more function calls. Each call goes through the dispatcher and its result goes back to Gemini. This repeats for at most 6 rounds.
+4. The page shows the text. The sources come only from functions that ran successfully, and the map is drawn from the structured results, not from the model's text.
+5. The chat is stored for a signed-in student.
