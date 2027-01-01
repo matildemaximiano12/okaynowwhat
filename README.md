@@ -228,3 +228,49 @@ okaynowwhat/                          # the repository
 - **Matilde Maximiano** - DGES data and 2026 build, curriculum collection and extraction, quiz content, Saved page, database, styling.
 - **Both members** - Agent and tool layers (chat engine, dispatcher, functions), prompt writing and tuning, user testing, report, README and architecture document writing.
 
+## Data
+
+| Data | Where | Size |
+|---|---|---|
+| DGES 2026 first-phase results (programs, last-placed grade, places filled, region, map position) | `data/universities_2026_1f.csv` | 1,170 programs, 171 institutions |
+| The same for 2025 (used for trends) | `data/universities_2025_1f.csv` | 1,132 programs |
+| Entry requirements per program (exams, weights, minimums, 2023 to 2025 cut-offs, candidates and places) | `data/dges_requirements_2026.csv` | 1,170 programs |
+| Degree descriptions copied from university pages | `data/degree_info.json` | 174 pages: ULisboa 92, NOVA FCT 22, UPorto 60 |
+
+All grades are stored on the 0-200 scale. School subject grades are 0-20. Map positions are town-level: a campus is shown at its town, not at the exact building. They were entered by hand, one position per institution, in `data/institution_coordinates.csv` (no geocoding service was used), and every program has one. `scripts/build_dges_universities.py` reads that file, so rebuilding the table keeps the positions.
+
+## How well does it work?
+
+These are our own checks, not a formal benchmark.
+
+- **Evaluation set: 30 questions with answers worked out from the DGES data** (`data/eval_set.json`, scored by `scripts/run_eval.py`). Run by hand before the script existed: 28 of 30 correct on the first run. The two misses (a Portuguese answer to an English question and a wrongly labelled year) were fixed.
+- **Second run, on the deployed app (31 December 2026):** 29 of 30. The miss was "what safer options are there?" asked with one overall grade instead of separate school and exam grades. It was fixed and passed when asked again.
+- **Automatic tests:** 187 tests cover the grade maths, the functions, the quizzes, accounts and the chat loop, with a fake model and no API key.
+- **Degree descriptions:** 15 randomly chosen stored pages were compared with the live university pages: 15 of 15 matched.
+- **Reply time:** median 13.6 s over 22 test turns (Langfuse). On 1 January 2027, while Gemini was overloaded, 21 of 23 replies came back in 11 to 22 s and two took 38 and 45 s.
+- **Real students:** five secondary-school students (one in 11th grade, four in 12th grade) tried the app. Everything they tried worked. This is a small group, so it shows that the app is usable, not how accurate it is.
+
+## Limits
+
+- Only Portugal and only the national first-phase results (CNA). No second phase, no polytechnic-only contests, no postgraduate degrees.
+- Degree descriptions exist for ULisboa, NOVA FCT and UPorto only. The sites of Minho, Aveiro and Coimbra do not allow automated access.
+- A past cut-off does not guarantee next year's. The "what-if" figures are arithmetic on the latest cut-off, not predictions.
+- Replies usually take about 10 to 20 seconds because the model makes several calls in a row. When Gemini is overloaded the app switches to a backup model, which can make one reply slower and its wording a little weaker.
+- Map pins are approximate: one hand-entered town-level position per institution, not the exact building.
+- We do not send a confirmation email at registration, so an email address typed there is not verified. Google sign-in verifies it.
+- The model can make mistakes. The app tells students to check important details with DGES or the university.
+
+## Privacy
+
+The app tells students at login and in the chat that they are talking to an AI system. Conversations are traced on Langfuse Cloud (EU) so we can find bad answers. Logged-in students get a scrambled id in the logs and guests get none. Guests have no data in our database. The Privacy page explains what is kept and has a "Delete my account and data" button, which removes the account, profile, grades, quizzes, saved universities and chats, and asks Langfuse to delete the student's traces.
+
+## Credits
+
+- Data: DGES first-phase placement results and entrance requirements. DGES was replaced by the Instituto para o Ensino Superior (https://iesuperior.pt); we keep the name DGES because the files were published on the DGES site; degree descriptions from the public pages of Universidade de Lisboa, NOVA FCT and Universidade do Porto, kept with their source links.
+- Libraries and services: Streamlit, Google Gemini through the `google-genai` SDK, Langfuse, Folium, Neon Postgres, and the others pinned in `pyproject.toml`.
+- Earlier version: the app grew from our own first draft, "Career Corner".
+- No code was taken from other projects. The code is our own, apart from the libraries above.
+
+## License
+
+MIT, see [LICENSE](LICENSE). This is a university capstone project, shared for assessment.
