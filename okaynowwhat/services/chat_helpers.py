@@ -143,7 +143,8 @@ def functions_line(events):
     names, failed = [], set()
     for event in events or []:
         name = event.get("name")
-        if not name or "Guests can't save" in str(event.get("error") or ""):  # refused on purpose, not a failure
+        error = str(event.get("error") or "")
+        if not name or "Guests can't save" in error or "Unknown function" in error:  # refused, or a name the model made up
             continue
         if name not in names:
             names.append(name)
