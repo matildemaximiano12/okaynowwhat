@@ -105,8 +105,8 @@ File paths in this README (such as `services/` and `data/`) are inside the app f
 
 1. Clone the repository:
 ```bash
-git clone https://github.com/antonia43/okwhatnowfirstdraft
-cd okwhatnowfirstdraft
+git clone https://github.com/matildemaximiano12/okaynowwhat
+cd okaynowwhat
 ```
 
 2. Install dependencies:
