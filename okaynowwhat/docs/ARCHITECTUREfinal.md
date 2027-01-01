@@ -549,7 +549,7 @@ sequenceDiagram
 | `GRADES_MODEL` | `gemini-3.8-flash` | Reading transcripts and running the quizzes |
 | `SEARCH_MODEL` | `gemini-3.8-flash` | Web search for study resources |
 | `MAX_ROUNDS` | 6 | Most model calls for one message |
-| `BACKUP_MODELS` | `gemini-3.6-flash`, `gemini-3.5-flash-lite` | Asked in this order when the main model does not answer |
+| `BACKUP_MODELS` | `gemini-3.6-flash` | Asked when the main model does not answer |
 | `CHAT_TIMEOUT_MS` | 12 seconds | Time limit for a chat or quiz call |
 | `SLOW_TIMEOUT_MS` | 60 seconds | Time limit for reading a file and for the web search |
 | `REST_SECONDS` | 300 | How long a model that did not answer is skipped |
