@@ -8,11 +8,11 @@ Choosing a degree in Portugal means reading cut-off grades, entrance exams and w
 
 "Okay, now what?" is a student-only chat. A student writes in Portuguese or English. The assistant looks up the official DGES data (last-placed grades, entrance exams, weightings, minimum grades), works out the student's admission grade, shows how their chances look for each program (safe, target or reach), suggests safer alternatives, and shows programs on a map. For a few universities it also explains what a degree is about, using the university's own page.
 
-The model does not know any Portuguese admission facts itself. It calls 22 Python functions, and those functions read the official data. Every answer is built from what the functions return.
+The model is not trusted to know Portuguese admission facts itself. It calls 22 Python functions, and those functions read the official data. Grades, cut-offs, exams and chances come only from what the functions return.
 
-**Live application:** https://okwhatnowtesting1.streamlit.app/
+**Live application:** [https://okwhatnowtesting1.streamlit.app/](https://okaynowwhat.streamlit.app/)
 
-This is the capstone project of the NOVA IMS Data Science programme. It started as "Career Corner" and is now a student-only chat.
+This is the capstone project of the NOVA IMS Data Science degree.
 
 ## Features
 
@@ -25,13 +25,13 @@ This is the capstone project of the NOVA IMS Data Science programme. It started 
 - **Two optional quizzes:** a 10-question career discovery quiz (sector matches in percent) and a degree quiz of 3 to 12 questions that ends with the top 3 degrees in a field and where each is taught. They only start when the student says yes.
 - **Grades from a file:** a student can attach one or more screenshots or PDFs of their grades with the "+" in the chat box. The app reads them (including a chosen row of a class results list), asks the student to check, and only then calculates.
 - **Saving:** logged-in students can save grades, quiz results, universities and a profile. Guests can chat but nothing is saved.
-- **What makes it different:** answers come only from the official data and tools, never from the model's memory. The app declines requests outside studies and careers, and it will not predict next year's cut-off. A student can delete their account and data from the Privacy page.
+- **What makes it different:** grades, cut-offs, exams and chances come only from the official data, never from the model's memory. For topics outside that data (deadlines or fees, for example) the app says it is giving general background. It declines requests outside studies and careers, and it will not predict next year's cut-off. A student can delete their account and data from the Privacy page.
 
 ## Tech Stack
 
 **Backend:**
 - Python 3.11 to 3.13
-- Google Gemini API (`gemini-3.8-flash`) through the `google-genai` SDK
+- Google Gemini API (`gemini-3.8-flash`) through the `google-genai` SDK, with `gemini-3.6-flash` and `gemini-3.5-flash-lite` as backups when the main model is overloaded or too slow
 - pandas for the DGES tables
 
 **Frontend:**
@@ -50,7 +50,7 @@ This is the capstone project of the NOVA IMS Data Science programme. It started 
 
 ## Architecture
 
-Okay, now what? is a Streamlit app. One chat screen talks to a Gemini model. The model calls functions, the functions read the data, and the answer is built from what they return.
+"Okay, now what?" is a Streamlit app. One chat screen talks to a Gemini model. The model calls functions, the functions read the data, and the answer is built from what they return.
 
 ```mermaid
 flowchart LR
@@ -84,9 +84,13 @@ flowchart LR
 - **Facts come from functions, not from the model.** The system prompt forbids inventing grades, universities or deadlines. A degree description must come from the stored university pages.
 - **The model never chooses who the user is.** The dispatcher sets `user_id` itself and refuses saving functions for guests.
 - **The chat engine does not import Streamlit.** The whole loop is tested with a fake model, and the same functions could serve a second front end.
-- **Everything configurable is in `config/`.** Changing the model means editing one line.
+- **A slow or overloaded model does not stop the app.** A chat call is stopped after 12 seconds and the next model is asked. A model that did not answer is skipped for 5 minutes.
+- **Everything configurable is in `config/`.** Changing the model means editing one file only.
 
-The full description is in `docs/ARCHITECTURE.md`, and every function is described in `docs/TOOLS.md`.
+The full description is in [ARCHITECTUREfinal.md](okaynowwhat/docs/ARCHITECTUREfinal.md), and every function is described in [TOOLS.md](okaynowwhat/docs/TOOLS.md).
+
+File paths in this README (such as `services/` and `data/`) are inside the app folder, `okaynowwhat/`.
+
 
 ## Installation & Setup
 
@@ -119,7 +123,7 @@ cp .env.example .env
 
 **Required environment variables:**
 ```
-GEMINI_API_KEY=your_gemini_api_key_here      # GOOGLE_API_KEY also works
+GEMINI_API_KEY=your_gemini_api_key_here      
 ```
 
 **Optional environment variables:**
@@ -147,3 +151,80 @@ uv run python scripts/run_eval.py      # the 30-question evaluation set, against
 ```
 
 All dependencies are pinned to exact versions: the direct ones in `pyproject.toml`, and every package in `uv.lock` and `requirements.txt`.
+
+
+## Usage
+
+Open the live app or your local address (http://localhost:8501), and choose "Continue as guest" or sign in with email or Google. Guests can chat but cannot save anything.
+
+1. Navigate to the Chat page. The menu also has Saved and Privacy.
+2. Type a question in Portuguese or English, or attach a screenshot or PDF of your grades with the "+" in the chat box.
+3. Talk to the assistant. Some examples:
+   - "What was the cut-off for Psicologia at ULisboa?"
+   - "Which exams do I need for Enfermagem at UPorto?"
+   - "My admission grade is 155. Can I get into IST?"
+   - "What if I can't get in?"
+   - "Show me Informática in Lisbon"
+   - "What is Geologia about?"
+   - "I'd like to do the degree quiz"
+4. View the results: the answer, the sources line, a "Functions used" line that names the functions the assistant called, follow-up buttons and, when asked, the map. Signed-in students can save grades, quiz results and universities, and open them later on the Saved page.
+5. To remove your data, use "Delete my account and data" on the Privacy page.
+
+**Screenshots** (the live app):
+
+| Login | Chat |
+|---|---|
+| ![Login screen with Google, email and guest options](okaynowwhat/docs/screenshots/1-login.jpg) | ![The chat page with the welcome message](okaynowwhat/docs/screenshots/2-chat.jpg) |
+
+| Chances for a program | Programs on the map |
+|---|---|
+| ![An answer with the cut-off, the student's chances (reach or safe) and the sources](okaynowwhat/docs/screenshots/3-chances.jpg) | ![The map opened from the Show on map button](okaynowwhat/docs/screenshots/4-map.jpg) |
+
+| Saved page (a signed-in student) | Degree quiz result |
+|---|---|
+| ![The Saved page with a career quiz result and a degree quiz result](okaynowwhat/docs/screenshots/5-saved.jpg) | ![The top 3 degrees from the degree quiz](okaynowwhat/docs/screenshots/6-degree-quiz-results.jpg) |
+
+
+## Deployment
+
+**Live Application:** https://okaynowwhat.streamlit.app/
+
+**Deployment Platform:** Streamlit Community Cloud
+
+The app is deployed from the `main` branch with the entry file `okaynowwhat/zapp.py`. It redeploys on every push to `main`. To deploy your own instance, create an app on Streamlit Community Cloud from your fork, set the entry file above, and put the environment variables of the previous section in the app's Secrets (TOML: `NAME = "value"`). `requirements.txt` at the repository root is what Streamlit reads.
+
+
+## Project Structure
+
+```
+okaynowwhat/                          # the repository
+├── .env.example                      # Environment variable template
+├── README.md                         # This file
+├── LICENSE                           # MIT
+├── pyproject.toml, uv.lock           # Pinned dependencies (uv)
+├── requirements.txt                  # Pinned dependencies (Streamlit Cloud reads this)
+└── okaynowwhat/                      # the app
+    ├── zapp.py                       # Main application entry point: login, guest mode, menu
+    ├── styles.py                     # Colours, fonts and layout
+    ├── pages/                        # chat.py (chat and map), saved.py, privacy.py
+    ├── services/                     # Business logic layer
+    │   ├── chat_engine.py            #   the model loop (run_turn) and GeminiAdapter
+    │   ├── chat_functions.py         #   the function registry and dispatcher
+    │   ├── *_functions.py            #   the 22 function-calling tools
+    │   ├── gemini_client.py          #   transcripts, quizzes, web search, time limits, backup models
+    │   ├── authentication.py         #   email and Google sign-in
+    │   └── tracing.py                #   Langfuse
+    ├── config/                       # models.py, prompts.py, schemas.py
+    ├── utils/                        # DGES data and grade maths, database layer, degree_info.py, privacy.py
+    ├── data/                         # DGES CSV and JSON files, eval_set.json
+    ├── docs/                         # ARCHITECTUREfinal.md, TOOLS.md, screenshots
+    ├── scripts/                      # build_dges_universities.py, build_degree_info.py, run_eval.py
+    └── tests/                        # 187 pytest tests (no key needed)
+```
+
+## Team
+
+- **Antónia Lemos** - Chat page, deployment, Google sign-in, tracing, submission.
+- **Matilde Maximiano** - DGES data and 2026 build, curriculum collection and extraction, quiz content, Saved page, database, styling.
+- **Both members** - Agent and tool layers (chat engine, dispatcher, functions), prompt writing and tuning, user testing, report, README and architecture document writing.
+
