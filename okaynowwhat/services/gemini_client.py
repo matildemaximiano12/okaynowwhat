@@ -10,8 +10,8 @@ One class, GeminiClient, with three calls (text, text plus a file, and a web sea
 The chat agent has its own adapter, GeminiAdapter in services/chat_engine.py, because it needs function calling.
 """
 import time
-from config.models import (BACKUP_MODELS, CHAT_TIMEOUT_MS, MODEL_RETRIES, REST_SECONDS, RETRY_WAIT, SLOW_TIMEOUT_MS,
-                           THINKING_LEVEL)
+from config.models import (BACKUP_MODELS, BUSY_SECONDS, CHAT_TIMEOUT_MS, GIVE_UP_SECONDS, MODEL_RETRIES, REST_SECONDS,
+                           RETRY_WAIT, SLOW_TIMEOUT_MS, THINKING_LEVEL)
 from services import tracing
 
 TEMPORARY_ERRORS = (500, 503)  # the server is briefly busy; asking again is safe because a model call changes nothing
@@ -39,22 +39,24 @@ _resting = {}  # model name -> the time until which it is skipped, because it di
 def ask_models(model, call):
     """call(name) with this model and then the backups, until one answers. Returns (name, response).
 
-    Only an unavailable, overloaded or too slow model moves on to the next one. Any other error is raised at once."""
-    names = [model] + [b for b in BACKUP_MODELS if b != model]
-    names = [n for n in names if _resting.get(n, 0) < time.time()] or names
-    first_error = None
-    for name in names:
-        try:
-            return name, with_retry(lambda: call(name))
-        except Exception as exc:
-            print(f"Gemini model {name} failed: {type(exc).__name__}: {str(exc)[:300]}")
-            if first_error is None:
+    Only an unavailable, overloaded or too slow model moves on to the next one. Any other error is raised at once.
+    Models that failed a moment ago are skipped at first. If nothing answers, every model gets one more chance."""
+    everyone = [model] + [b for b in BACKUP_MODELS if b != model]
+    names = [n for n in everyone if _resting.get(n, 0) < time.time()] or everyone
+    started, first_error = time.time(), None
+    for names in (names, everyone):
+        for name in names:
+            try:
+                return name, with_retry(lambda: call(name))
+            except Exception as exc:
+                print(f"Gemini model {name} failed: {type(exc).__name__}: {str(exc)[:300]}", flush=True)
                 if getattr(exc, "code", None) not in (404, 429, 500, 503) and not timed_out(exc):
-                    raise
-                first_error = exc
-            _resting[name] = time.time() + REST_SECONDS
+                    raise first_error or exc
+                first_error = first_error or exc
+                _resting[name] = time.time() + (REST_SECONDS if timed_out(exc) else BUSY_SECONDS)
+        if time.time() - started > GIVE_UP_SECONDS:
+            break
     raise first_error
-
 
 def http_options(timeout):
     """The time limit, and the thinking level (this SDK version has no field of its own for it)."""
