@@ -9,10 +9,10 @@ generate() method.
 import json
 
 from services import chat_functions, tracing
-from services.gemini_client import with_retry
+from services.gemini_client import timed_out, with_retry
 
 from config.models import CHAT_MODEL as MODEL_NAME, CHAT_TEMPERATURE as TEMPERATURE
-from config.models import MAX_ROUNDS
+from config.models import CHAT_TIMEOUT_MS, MAX_ROUNDS
 from config.prompts import OPENING_MESSAGE, SYSTEM_PROMPT  # noqa: F401  (the chat page shows OPENING_MESSAGE)
 
 
@@ -44,7 +44,7 @@ class GeminiAdapter:
     def __init__(self, api_key, model=MODEL_NAME):
         from google import genai
 
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(api_key=api_key, http_options={"timeout": CHAT_TIMEOUT_MS})
         self.model = model
 
     def _contents(self, messages):
@@ -70,7 +70,9 @@ class GeminiAdapter:
         return out
 
     def _call(self, model, contents, config):
-        return with_retry(lambda: self.client.models.generate_content(model=model, contents=contents, config=config))
+        # a stalled model is not asked again: generate() goes straight to another one, which is faster for the student
+        return with_retry(lambda: self.client.models.generate_content(model=model, contents=contents, config=config),
+                          retry_timeouts=False)
 
     def _other_models(self):
         """Other text models this key can use, Flash ones first, newest names first."""
@@ -96,7 +98,7 @@ class GeminiAdapter:
         try:
             response = self._call(self.model, contents, config)
         except Exception as exc:
-            if getattr(exc, "code", None) not in (404, 500, 503):
+            if getattr(exc, "code", None) not in (404, 500, 503) and not timed_out(exc):
                 raise
             response = None
             for other in self._other_models():  # the main model is unavailable: try the other Flash models
