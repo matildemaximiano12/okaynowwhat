@@ -8,6 +8,8 @@ CHAT_TEMPERATURE = 0.4
 MAX_ROUNDS = 6                       # most model calls for one student message
 MODEL_RETRIES = 2                    # tries per model call on a temporary server error (500 or 503)
 RETRY_WAIT = (2, 5, 10)              # seconds to wait before a retry
+CHAT_TIMEOUT_MS = 15_000             # a chat or quiz call that takes longer is stopped 
+SLOW_TIMEOUT_MS = 60_000             # the same for reading a file and for the web search, which really take longer
 
 # One temperature per kind of model call outside the chat.
 TEMPERATURES = {
