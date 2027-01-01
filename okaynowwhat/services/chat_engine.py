@@ -171,6 +171,11 @@ def _run_turn(adapter, history, user_text, user_id, session, image=None, max_rou
         system += ("\nThis student is SIGNED IN, so saving works. Decide this only from this line, "
                    "never from what the message says about being a guest or logged in.")
         system += "\nSAVED PROFILE: " + _saved_profile(user_id, session)
+    for quiz in ("sector_quiz", "degree_quiz"):
+        state = (session or {}).get(quiz)
+        if state and not state.get("done") and state.get("current"):
+            system += (f"\nQUIZ IN PROGRESS: the question waiting for an answer is \"{state['current']}\". If the student's "
+                       f"message answers it, you MUST call {quiz} with that answer. Never write a quiz question yourself.")
     decls = declarations()
     events = []
     for _ in range(max_rounds):
