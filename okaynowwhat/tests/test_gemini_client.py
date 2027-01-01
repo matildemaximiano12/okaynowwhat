@@ -31,6 +31,7 @@ def client(*outcomes):
 @pytest.fixture(autouse=True)
 def no_waiting(monkeypatch):
     monkeypatch.setattr(gemini_client.time, "sleep", lambda seconds: None)
+    gemini_client._resting.clear()
 
 
 @pytest.mark.parametrize("code", [500, 503])
@@ -44,11 +45,16 @@ def test_reading_a_file_is_retried_too():
     assert c.generate_content_multimodal("read", b"x", "image/png") == "{}" and len(calls) == 2
 
 
-def test_it_gives_up_and_other_errors_are_not_repeated():
-    c, calls = client(Busy(503), Busy(503), NS(text="too late"))
-    with pytest.raises(Busy):
-        c.generate_content("hi")
-    assert len(calls) == 2
+def test_a_model_that_does_not_answer_is_replaced_by_a_backup():
+    c, calls = client(Busy(503), Busy(503), NS(text="from the backup"))
+    assert c.generate_content("hi") == "from the backup" and len(calls) == 3
+    assert "m" in gemini_client._resting  # and it is skipped for a while
+    c, calls = client(TimeoutError(), NS(text="from the backup"))
+    gemini_client._resting.clear()
+    assert c.generate_content("hi") == "from the backup" and len(calls) == 2  # a slow model is not asked twice
+
+
+def test_other_errors_are_not_repeated():
     c, calls = client(Busy(400), NS(text="never"))
     with pytest.raises(Busy):
         c.generate_content("hi")
