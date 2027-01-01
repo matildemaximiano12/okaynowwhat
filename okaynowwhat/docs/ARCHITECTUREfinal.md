@@ -4,7 +4,7 @@
 
 ## Problem Statement & Project Overview
 
-"Okay, now what?" is an AI study advisor for students in Portugal who are finishing secondary school and do not know what to study, or where. They have more than a thousand degree programs to choose from. Cut-off grades, entrance exams, weightings and locations sit on different websites, vocational tests ask generic questions with no link to real programs, and general chatbots can invent grades.
+"Okay, now what?" is an AI study advisor for students in Portugal who are finishing secondary school and do not know what to study, or where. They have more than a thousand degree programs to choose from. Cut-off grades, entrance exams, weightings and locations sit on different websites, vocational tests ask generic questions with no link to real programs, and general chatbots can invent grades or other important information.
 
 The application puts all of this in one conversation. The student writes in Portuguese or English, and a Gemini model decides which of 22 Python functions to call: two optional quizzes, a university search with a map, grade reading from a screenshot or PDF, an admission-grade calculator, a chances check that uses each program's own exams and weights, safer alternatives, degree descriptions, study resources and saving.
 
@@ -25,7 +25,7 @@ Streamlit was taught in class, uses only Python, and already has what a chat nee
 
 We use `gemini-3.8-flash` through the current `google-genai` SDK. It is fast and cheap enough for a chat that makes several calls per message, it has native function calling with typed arguments, and it reads images and PDFs, so one provider covers the chat, the quizzes and the transcripts.
 
-**Trade-offs:** a reply that chains several calls takes 10 to 15 seconds, the free tier has limits, models are retired over time (which is why there is a fallback to other Flash models), and the student's text goes to a third party, which we tell them.
+**Trade-offs:** a reply that chains several calls takes 10 to 20 seconds, the free tier has limits, the model is sometimes overloaded or retired (which is why there are time limits and two backup models), and the student's text goes to a third party, which we tell them about.
 
 ### Why one agent with 22 functions instead of separate pages?
 
@@ -75,7 +75,7 @@ It is interactive, needs no API key, and allows a coloured marker per program.
 
 7. **A failed read is an error, not an empty answer.** If saved data cannot be read, the student is told to try again. Treating it as "nothing saved" would be false, and saving on top of it would wipe what is stored.
 
-8. **All AI settings live in `config/`.** Changing a model is a one-line edit.
+8. **All AI settings live in `config/`.** Changing a model is a one line edit.
 
 **Why this works:** each layer has one job and can be tested without the others. The model is used where it is strong (understanding free text, choosing the next step, reading an image, explaining a result), and ordinary code is used where an error would mislead a student (grades, weights, cut-offs, permissions).
 
@@ -104,7 +104,7 @@ It is interactive, needs no API key, and allows a coloured marker per program.
 ### Frontend
 - **Framework:** Streamlit
 - **Map:** Folium, shown with `streamlit-folium`
-- **Styling:** custom CSS in `styles.py`: a navy and purple theme, Barlow for text, Chakra Petch for the login window, Pixelify Sans for the welcome title, and pixel-art avatars
+- **Styling:** custom CSS in `styles.py`: a navy and purple theme, Barlow for text, Chakra Petch for the login window, Pixelify Sans for the welcome title, and custom pixel avatars
 
 ### Stack Overview
 
@@ -181,16 +181,13 @@ flowchart LR
 ### Folder Structure
 
 ```
-okwhatnowfirstdraft/
+okaynowwhat/                      # the repository
 ├── README.md
+├── LICENSE
 ├── .env.example                  # every environment variable
 ├── pyproject.toml, uv.lock       # pinned dependencies
 ├── requirements.txt              # what Streamlit Cloud installs
-├── docs/
-│   ├── ARCHITECTURE.md
-│   ├── TOOLS.md
-│   └── screenshots/
-└── careercorner-main 3/cctesting-main/careercorner2/
+└── okaynowwhat/                  # the app
     ├── zapp.py                   # entry point: login, guest mode, menu
     ├── styles.py                 # CSS
     ├── pages/
@@ -208,13 +205,13 @@ okwhatnowfirstdraft/
     │   ├── degree_info_functions.py
     │   ├── resource_functions.py
     │   ├── grade_tools.py        # reading a transcript, grade ranges
-    │   ├── gemini_client.py      # Gemini calls outside the chat, retries
+    │   ├── gemini_client.py      # Gemini calls outside the chat, time limits, backup models
     │   ├── chat_helpers.py       # source line, map points, chat titles
     │   ├── authentication.py     # accounts and Google sign-in
     │   ├── langfuse_helper.py    # who the signed-in student is
     │   └── tracing.py            # Langfuse
     ├── config/
-    │   ├── models.py             # model names, temperatures, limits
+    │   ├── models.py             # model names, backups, time limits, temperatures
     │   ├── prompts.py            # every prompt
     │   └── schemas.py            # the shape of every structured answer
     ├── utils/
@@ -228,6 +225,7 @@ okwhatnowfirstdraft/
     │   ├── privacy.py            # notices and account deletion
     │   └── gemini_key.py         # finds the API key
     ├── data/                     # DGES tables, degree pages, evaluation set, images
+    ├── docs/                     # this file, TOOLS.md, screenshots
     ├── scripts/                  # data collection and evaluation
     └── tests/                    # pytest
 ```
@@ -242,7 +240,7 @@ okwhatnowfirstdraft/
 | **Tools and data** | `services/*_functions.py` over `utils/` | Read and change the data: DGES tables, grades, the database |
 | **Configuration** | `config/` | Model names, temperatures, prompts and schemas |
 
-There are two Gemini classes because they do different work. `GeminiAdapter` runs the agent and needs function calling and a model fallback. `GeminiClient` does one task per call (read a transcript, write a quiz question, search the web), usually with a JSON schema. Both use the same retry function, `with_retry`.
+There are two Gemini classes because they do different work. `GeminiAdapter` runs the agent and needs function calling and a model fallback. `GeminiClient` does one task per call (read a transcript, write a quiz question, search the web), usually with a JSON schema. Both send their calls through `ask_models` in `services/gemini_client.py`, which handles retries and backup models.
 
 ### The Dispatcher
 
@@ -263,7 +261,7 @@ Every function call from the model goes through `call_function`, in this order:
 |---|---|---|
 | `universities_2026_1f.csv` | 1,170 programs at 171 institutions: code, institution, course, degree type, places filled, last-placed grade in 2026 and 2025, region, type, position | `_build_2026` in `utils/dges.py`, from the DGES first-phase results file |
 | `universities_2025_1f.csv` | 1,132 programs, the same for 2025, used for the trend | `scripts/build_dges_universities.py` |
-| `dges_requirements_2026.csv` | 1,170 programs: accepted exams, school and exam weights, minimum grades, 2023 and 2024 cut-offs, candidates and places in 2025, field of study (CNAEF) | Collected once from the DGES course pages |
+| `dges_requirements_2026.csv` | 1,170 programs: accepted exams, school and exam weights, minimum grades, cut-offs, candidates and places in 2025, field of study (CNAEF) | Collected once from the DGES course pages |
 | `degree_info.json` | 174 degree pages: ULisboa 92, NOVA FCT 22, UPorto 60, and the website of every institution | `scripts/build_degree_info.py` |
 | `institution_coordinates.csv` | One town-level position per institution | Entered by hand, no geocoding service |
 | `eval_set.json` | 30 test questions with their expected results | Worked out from the DGES data |
@@ -298,3 +296,144 @@ All comparisons are on the 0-200 scale (`utils/grades.py`).
 When no exam grades are known, the general admission average is used instead. For a program that is not safe, the function also returns the points missing, the exam average that would reach the cut-off, and what-if scenarios. This is arithmetic on the latest cut-off, not a prediction.
 
 ---
+
+## Database Architecture
+
+### Schema Overview
+
+There are 8 tables. Six are in use, and two are left over from Career Corner. Every table except `users` has a `user_id` column, and that id is the student's lowercase email, so email login and Google sign-in lead to the same account. Guests get a random `guest-xxxxxxxx` id and are never written to the database.
+
+The link through `user_id` is kept by our code. There are no foreign keys in the schema.
+
+### Table Definitions
+
+#### **users** (accounts)
+
+| Column | Type | Constraints | Purpose |
+|---|---|---|---|
+| `id` | INTEGER | PRIMARY KEY | Internal id |
+| `username` | TEXT | UNIQUE NOT NULL | Login name (the email for Google accounts) |
+| `display_name` | TEXT | NOT NULL | Name shown in the app |
+| `email` | TEXT | UNIQUE NOT NULL | Lowercase email |
+| `password_hash` | TEXT | NOT NULL | werkzeug hash. Google accounts hold a marker that no password matches |
+| `created_at` | TEXT | NOT NULL | Creation time |
+| `remember_token` | TEXT | | Not used |
+
+#### **student_profile** (what the assistant knows about the student)
+
+| Column | Type | Constraints | Purpose |
+|---|---|---|---|
+| `user_id` | TEXT | PRIMARY KEY | The student |
+| `data` | TEXT | JSON | Shared details and saved grades |
+| `updated_at` | TIMESTAMP | DEFAULT now | Last change |
+
+```json
+{
+  "about": {"school_year": "12th", "interests": "biology", "preferred_regions": "Porto"},
+  "grades_data": {
+    "current_year": "12th Grade (In Progress)",
+    "grades": {
+      "10th": {},
+      "11th": {"Biologia e Geologia": 16},
+      "12th": {"Matemática A": 15},
+      "exams": {"Matemática A (635)": 150},
+      "year_averages": {"10th": 14}
+    }
+  }
+}
+```
+
+#### **saved_universities** (saved programs)
+
+| Column | Type | Constraints | Purpose |
+|---|---|---|---|
+| `id` | INTEGER | PRIMARY KEY | Record id |
+| `user_id` | TEXT | NOT NULL | The student |
+| `institution_name`, `program_name` | TEXT | NOT NULL | The program |
+| `location`, `type`, `grade_required` | TEXT | | Region, public or polytechnic, last-placed grade |
+| `duration`, `acceptance_rate` | TEXT | | Left over, not filled in |
+| `data` | TEXT | NOT NULL, JSON | The full record, including `course_code` |
+| `saved_at` | TIMESTAMP | DEFAULT now | Save time |
+
+**Unique constraint:** `(user_id, institution_name, program_name)`, so the same program cannot be saved twice.
+
+#### **professional_reports** (saved quiz results)
+
+The name comes from Career Corner. Today it holds the results of both quizzes.
+
+| Column | Type | Constraints | Purpose |
+|---|---|---|---|
+| `id` | INTEGER | PRIMARY KEY | Result id |
+| `user_id` | TEXT | NOT NULL | The student |
+| `report_type` | TEXT | NOT NULL | `career_quiz` or `degree` |
+| `title`, `content` | TEXT | NOT NULL | Title and the report in markdown |
+| `cv_json` | TEXT | JSON | The result as data: sectors with percentages, or the three degrees and the field |
+| `created_at` | TIMESTAMP | DEFAULT now | Save time |
+
+#### **conversations** and **messages** (chat history)
+
+| Table | Columns | Purpose |
+|---|---|---|
+| `conversations` | `id`, `user_id`, `title`, `created_at`, `updated_at` | One row per chat. The title starts with its topic, for example "Grades" |
+| `messages` | `id`, `conversation_id`, `user_id`, `role`, `content`, `created_at` | Every message, in order |
+
+An assistant message also carries, hidden in `content`, a compressed copy of its map results and sources. That is how a reopened chat can show its map again without asking the model.
+
+#### **user_quizzes** and **user_cvs** (left over)
+
+Nothing writes to these tables any more. They stay in the schema so that deleting an account also clears any old rows.
+
+### Database Functions
+
+```python
+# universities
+save_university(user_id, uni_data)            # True: saved, False: already there, error: raised
+get_saved_universities(user_id)
+remove_saved_university(user_id, institution_name, program_name)
+
+# quiz results
+save_report(user_id, report_type, title, content, cv_data)
+load_reports(user_id, report_type)            # newest first
+delete_report(report_id, user_id)             # only the student's own
+
+# chats
+create_conversation(user_id, title)
+add_message(conversation_id, user_id, role, content)
+get_conversations(user_id)
+get_messages(conversation_id, user_id)
+rename_conversation(conversation_id, user_id, title)
+delete_conversation(conversation_id, user_id)
+
+# profile and grades
+save_student_profile(user_id, data)
+load_student_profile(user_id)
+```
+
+### Design Patterns
+
+**1. One access layer for two databases.** `utils/db.py` opens Postgres when `DATABASE_URL` is set and SQLite otherwise. The rest of the code writes SQL with `?` placeholders, and the layer translates it for Postgres.
+
+**2. Upsert for the profile.** Each student has one profile row, updated with `ON CONFLICT(user_id) DO UPDATE`.
+
+**3. JSON in a text column.** The grades and profile can gain a field without changing the table (`year_averages` was added this way). The trade-off is that we cannot filter inside the JSON with SQL, which we never need.
+
+**4. Reads that fail are raised.** They raise `DatabaseReadError`. The Saved page then says that the items could not be loaded and that nothing is lost, and a save stops before it can overwrite data. `search_universities` still works, without the student's grade.
+
+**5. Queries are limited to the student.** Reads, updates and deletions of saved items, chats and profiles filter by `user_id`, so an id from somewhere else changes nothing.
+
+**6. Set up once.** The tables are created with `CREATE TABLE IF NOT EXISTS` once per server start, through a cached function in `zapp.py`.
+
+### Performance and Scale
+
+The current indexes are the primary keys and the unique constraints. With many more users, these would be the first additions:
+
+```sql
+CREATE INDEX idx_reports_user_type ON professional_reports(user_id, report_type);
+CREATE INDEX idx_conversations_user ON conversations(user_id, updated_at DESC);
+CREATE INDEX idx_messages_conversation ON messages(conversation_id, id);
+```
+
+After that: a connection pool, because each query opens its own connection today, and `JSONB` columns if we ever need to search inside the profile.
+
+---
+
