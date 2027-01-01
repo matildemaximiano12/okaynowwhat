@@ -10,7 +10,8 @@ One class, GeminiClient, with three calls (text, text plus a file, and a web sea
 The chat agent has its own adapter, GeminiAdapter in services/chat_engine.py, because it needs function calling.
 """
 import time
-from config.models import CHAT_TIMEOUT_MS, MODEL_RETRIES, RETRY_WAIT, SLOW_TIMEOUT_MS
+from config.models import (BACKUP_MODELS, CHAT_TIMEOUT_MS, MODEL_RETRIES, REST_SECONDS, RETRY_WAIT, SLOW_TIMEOUT_MS,
+                           THINKING_LEVEL)
 from services import tracing
 
 TEMPORARY_ERRORS = (500, 503)  # the server is briefly busy; asking again is safe because a model call changes nothing
@@ -21,17 +22,44 @@ def timed_out(exc):
     return getattr(exc, "code", None) == 504 or "Timeout" in type(exc).__name__
 
 
-def with_retry(call, tries=MODEL_RETRIES, retry_timeouts=True):
-    """call(), tried again after a short wait when Gemini has a temporary server error or does not answer in time.
-    Other errors are raised at once."""
+def with_retry(call, tries=MODEL_RETRIES):
+    """call(), tried again after a short wait when Gemini has a temporary server error. Other errors are raised at once."""
     for attempt in range(tries):
         try:
             return call()
         except Exception as exc:
-            temporary = getattr(exc, "code", None) in TEMPORARY_ERRORS or (retry_timeouts and timed_out(exc))
-            if not temporary or attempt == tries - 1:
+            if getattr(exc, "code", None) not in TEMPORARY_ERRORS or attempt == tries - 1:
                 raise
             time.sleep(RETRY_WAIT[min(attempt, len(RETRY_WAIT) - 1)])
+
+
+_resting = {}  # model name -> the time until which it is skipped, because it did not answer
+
+
+def ask_models(model, call):
+    """call(name) with this model and then the backups, until one answers. Returns (name, response).
+
+    Only an unavailable, overloaded or too slow model moves on to the next one. Any other error is raised at once."""
+    names = [model] + [b for b in BACKUP_MODELS if b != model]
+    names = [n for n in names if _resting.get(n, 0) < time.time()] or names
+    first_error = None
+    for name in names:
+        try:
+            return name, with_retry(lambda: call(name))
+        except Exception as exc:
+            print(f"Gemini model {name} failed: {type(exc).__name__}: {str(exc)[:300]}")
+            if first_error is None:
+                if getattr(exc, "code", None) not in (404, 429, 500, 503) and not timed_out(exc):
+                    raise
+                first_error = exc
+            _resting[name] = time.time() + REST_SECONDS
+    raise first_error
+
+
+def http_options(timeout):
+    """The time limit, and the thinking level (this SDK version has no field of its own for it)."""
+    return {"timeout": timeout,
+            "extra_body": {"generationConfig": {"thinkingConfig": {"thinkingLevel": THINKING_LEVEL}}}}
 
 
 def _usage(response):
@@ -54,8 +82,7 @@ class GeminiClient:
     def _config(self, system_instruction, temperature, schema):
         from google.genai import types
 
-        fields = {"system_instruction": system_instruction, "temperature": temperature,
-                  "thinking_config": types.ThinkingConfig(thinking_budget=0)}
+        fields = {"system_instruction": system_instruction, "temperature": temperature}
         if schema is not None:
             fields.update(response_mime_type="application/json", response_schema=schema)
         return types.GenerateContentConfig(**fields)
@@ -69,15 +96,15 @@ class GeminiClient:
     def _traced_call(self, name, contents, shown_input, config, meta):
         from google.genai import types
         limit = CHAT_TIMEOUT_MS if name == "gemini_generate_content" else SLOW_TIMEOUT_MS
-        config.http_options = types.HttpOptions(timeout=limit)
+        config.http_options = types.HttpOptions(**http_options(limit))
         with tracing.span(name, as_type="generation", model=self.model, input=shown_input, metadata=meta) as step:
             try:
-                response = with_retry(lambda: self.client.models.generate_content(
-                    model=self.model, contents=contents, config=config))
+                name_used, response = ask_models(self.model, lambda model: self.client.models.generate_content(
+                    model=model, contents=contents, config=config))
             except Exception as exc:
                 step.update(level="ERROR", status_message=f"{type(exc).__name__}: {exc}"[:300])
                 raise
-            fields = {"output": response.text or ""}
+            fields = {"output": response.text or "", "model": name_used}  # the model that really answered
             usage = _usage(response)
             if usage:
                 fields["usage_details"] = usage
