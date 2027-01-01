@@ -31,7 +31,7 @@ This is the capstone project of the NOVA IMS Data Science degree.
 
 **Backend:**
 - Python 3.11 to 3.13
-- Google Gemini API (`gemini-3.8-flash`) through the `google-genai` SDK, with `gemini-3.6-flash` and `gemini-3.5-flash-lite` as backups when the main model is overloaded or too slow
+- Google Gemini API (`gemini-3.8-flash`) through the `google-genai` SDK, with `gemini-3.6-flash` as a backup when the main model is overloaded or too slow
 - pandas for the DGES tables
 
 **Frontend:**
