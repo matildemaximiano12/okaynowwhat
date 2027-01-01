@@ -10,7 +10,7 @@ Choosing a degree in Portugal means reading cut-off grades, entrance exams and w
 
 The model is not trusted to know Portuguese admission facts itself. It calls 22 Python functions, and those functions read the official data. Grades, cut-offs, exams and chances come only from what the functions return.
 
-**Live application:** [https://okwhatnowtesting1.streamlit.app/](https://okaynowwhat.streamlit.app/)
+**Live application:** https://okaynowwhat.streamlit.app/
 
 This is the capstone project of the NOVA IMS Data Science degree.
 
@@ -75,7 +75,7 @@ flowchart LR
 |---|---|---|
 | UI | `zapp.py`, `pages/` | Draw the screen and pass the student's message on. It builds no prompt and decides nothing about the answer |
 | Service | `services/chat_engine.py`, `services/chat_functions.py`, `services/*_functions.py` | Run the conversation loop, decide which function runs, enforce the rules (guests, user id), build prompts from `config/` |
-| AI | `GeminiAdapter` in `services/chat_engine.py`, `services/gemini_client.py` | Talk to Gemini: send, retry, return text and token counts |
+| AI | `GeminiAdapter` in `services/chat_engine.py`, `services/gemini_client.py` | Talk to Gemini: send, stop a call that takes too long, switch to a backup model, return text and token counts |
 | Tools | `services/*_functions.py` over `utils/` | Read and change the data: DGES tables, grades, the database |
 | Configuration | `config/models.py`, `config/prompts.py`, `config/schemas.py` | Model names and temperatures, every prompt text, every answer shape |
 
@@ -140,7 +140,7 @@ Without Langfuse keys the app runs without tracing. On Streamlit Community Cloud
 
 4. Run the application:
 ```bash
-cd "careercorner-main 3/cctesting-main/careercorner2"
+cd okaynowwhat
 uv run streamlit run zapp.py      # or: streamlit run zapp.py
 ```
 
