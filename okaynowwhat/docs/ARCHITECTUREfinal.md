@@ -626,3 +626,38 @@ model, response = ask_models(CHAT_MODEL, lambda name: client.models.generate_con
 | Langfuse fails, is slow or has no keys | The reply waits at most 1 second for the trace to be sent. The rest is sent in the background |
 
 ---
+
+## Multimodal Processing
+
+### Grades from a File
+
+**Capability:** the student attaches one or more screenshots or PDFs. Gemini reads them, the student checks the result, and only then is anything calculated or saved.
+
+1. **Input:** PNG, JPG or PDF, sent directly to Gemini. No OCR library is needed.
+2. **Extraction (temperature 0.1):** subjects and grades come back in the `PORTUGUESE_GRADES` schema, and so does an overall average for a school year when the document shows one. The school year and track are returned only when the document shows them.
+3. **Class lists:** if the file lists many students, the model reads only one row, chosen by name or by line number. For a name, `names_match` checks in code that the row belongs to that student, and refuses another student's row.
+4. **Validation:** grades outside 0-20 (school) or 0-200 (exams) are skipped and reported.
+5. **Check:** the agent shows what was read and asks the student to confirm it.
+
+**Limits:** counting lines in a photo of a list without names can go wrong, so the row that was read is always shown. Transcripts from other countries are not supported.
+
+---
+
+## Observability & Monitoring
+
+### Langfuse Integration
+
+Every student message produces one trace, `chat_turn`, with a generation for each model call and a span for each function call.
+
+| Recorded | Detail |
+|---|---|
+| Model calls | Model that answered, input, output, tokens, time, errors |
+| Function calls | Name, arguments, result, time, errors |
+| The whole request | Conversation id, prompt version, functions that ran and failed, and how it ended: `answered`, `round_limit` or `error` |
+| The student | A scrambled id (`u_` and part of a SHA-256 of the email). Guests have no id |
+
+**Prompts and answers are recorded in full,** because a bad answer cannot be debugged without them. The attached file itself is not sent to Langfuse, only what the model read from it.
+
+**Retention:** the free plan shows the last 30 days of traces. It does not delete them automatically, so they are kept until deleted. A student's traces are deleted together with the account.
+
+Every tracing call is guarded, so a problem with Langfuse never changes or repeats an answer.
