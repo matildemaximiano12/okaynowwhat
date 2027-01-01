@@ -60,6 +60,8 @@ def call_function(name, arguments, user_id, session=None):
     session is the chat's scratch dict (kept for the length of the conversation);
     functions that need to remember something between turns, like a quiz, use it.
     """
+    if name not in REGISTRY:
+        load_all()  # the saved page can be the first thing opened after a restart, before any chat message
     function = REGISTRY.get(name)
     if function is None:
         return {"ok": False, "error": f"Unknown function '{name}'."}
