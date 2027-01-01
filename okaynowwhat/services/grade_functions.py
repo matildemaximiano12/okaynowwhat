@@ -145,7 +145,13 @@ def _grade_to_use(user_id, grade_200):
     data = _stored(user_id)
     return calculate_cif(data)["cif_200"] if _has_grades(data) else None
 
-
+def _not_just_the_saved_average(user_id, grade_200):
+    """None when grade_200 only repeats the saved average, so that each program's own exams and weights are still used."""
+    if grade_200 is None:
+        return None
+    saved = _grade_to_use(user_id, None)
+    return None if saved is not None and abs(float(grade_200) - saved) < 1 else grade_200
+    
 @chat_function(
     "check_chances_for_degree",
     "Show the range of last-placed grades (0-200) for a degree in Portugal and where the student's grade "
@@ -166,6 +172,7 @@ def check_chances_for_degree(user_id, degree_name, grade_200=None):
     {"properties": {"grade_200": {"type": "number", "description": "Student's grade on the 0-200 scale, if known"}}},
 )
 def compare_saved_universities(user_id, grade_200=None):
+    grade_200 = _not_just_the_saved_average(user_id, grade_200)
     grade = _grade_to_use(user_id, grade_200)
     if grade is None:
         return {"error": "No grade known yet. Ask for the student's grades first."}
