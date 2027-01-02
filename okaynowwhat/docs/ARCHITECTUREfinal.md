@@ -661,3 +661,63 @@ Every student message produces one trace, `chat_turn`, with a generation for eac
 **Retention:** the free plan shows the last 30 days of traces. It does not delete them automatically, so they are kept until deleted. A student's traces are deleted together with the account.
 
 Every tracing call is guarded, so a problem with Langfuse never changes or repeats an answer.
+
+
+### Problems we found and what we changed
+
+| Problem | How we found it | What changed |
+|---|---|---|
+| Each quiz question cost a second model call that only repeated it | Traces | `direct_reply` shows the question directly, about 9 seconds faster |
+| A tracing error could make the same model call run twice | Testing | Tracing is guarded and never repeats a call |
+| A student with "Matemática A" was treated as missing the exam "Matemática" | Testing | Exam names are matched in `utils/dges_requirements.py`, with a test |
+| The degree quiz circled around the same theme | Testing | A fixed list of themes, each used once |
+| A Portuguese answer to an English question, and a wrongly labelled year | Evaluation set | Two rules in the system prompt |
+| A yearly average was not saved, because it was not by subject | Testing | Year averages are accepted and counted |
+| A failed database read could overwrite saved grades | Code review | `DatabaseReadError` stops the save |
+| Short school names ("NOVA FCT", "ISEG") were not recognised, so the map offered the degree at every university | Testing the deployed app | A list of short names in `services/university_functions.py` |
+| The Saved page showed an error after a restart until someone used the chat | Testing the deployed app | The dispatcher loads the functions when they are needed |
+| Gemini was overloaded (errors 503 and 504) and replies took minutes | Application log | Time limits and a fixed list of backup models |
+
+---
+
+## Privacy and Security
+
+- **AI disclosure (EU AI Act, Article 50):** the login window, the chat page and the opening message say that the student is talking to an AI system that can make mistakes.
+- **What is stored:** account details, what the student saves or tells the assistant, and the chat history. Nothing is stored in our database for guests.
+- **Who else processes the data:** Google Gemini (messages and attached files), Langfuse Cloud EU (traces), and Neon and Streamlit (hosting).
+- **Right to deletion (GDPR):** "Delete my account and data" removes the student's rows from every table, then asks Langfuse to delete the traces. The student has to type DELETE first.
+- **Passwords:** at least 8 characters, stored as werkzeug hashes. A Google account has no password, so the email form cannot open it.
+- **Secrets:** only in `.env` or Streamlit Secrets, never in the repository.
+
+---
+
+## Evaluation and Tests
+
+**Tests.** 187 `pytest` tests run offline, without a key, in a few seconds. A fake model replaces Gemini. They cover the grade maths, every group of functions, the agent loop, the dispatcher's rules, accounts, database failures, retries, tracing, account deletion and the data files.
+
+**Evaluation set.** `data/eval_set.json` has 30 questions with answers worked out from the DGES data. They cover cut-offs, trends, requirements, chances, search by city, degree descriptions, alternatives, and questions the assistant should refuse. Each has checks for what the answer must contain, what it must not contain, and which functions must run. `scripts/run_eval.py` scores them against the real model and is meant to be run after every change to a prompt or a model. In the first run, done by hand before the script existed, 28 of 30 were correct, and the two misses were fixed. A second run on the deployed app, on 31 December 2026, gave 29 of 30. The miss was a request for safer options with only one overall grade. It was fixed and passed when asked again.
+
+**Real students.** Five secondary-school students, one in 11th grade and four in 12th, tried the app, and everything they tried worked.
+
+---
+
+## Deployment
+
+### Platform: Streamlit Community Cloud
+
+It is free, supports Streamlit natively, stores secrets, and redeploys after every commit to `main`. The entry file is `okaynowwhat/zapp.py`, and the packages come from `requirements.txt` at the root of the repository.
+
+**Trade-offs:** there is no staging copy, so `main` is production. The app sleeps when nobody uses it.
+
+### Environment Variables
+
+| Variable | Required | Purpose |
+|---|---|---|
+| `GEMINI_API_KEY` | yes | Gemini access (`GOOGLE_API_KEY` also works) |
+| `DATABASE_URL` | no | Neon Postgres. Without it, a local SQLite file is used |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | no | Tracing. The secret key needs permission to delete traces |
+| `LANGFUSE_HOST` | no | `https://cloud.langfuse.com` (EU) |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | no | Google sign-in |
+| `REDIRECT_URI` | no | The address of the app, for Google sign-in |
+
+---
