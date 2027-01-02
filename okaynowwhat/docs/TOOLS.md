@@ -83,6 +83,7 @@ Reads grades from a screenshot or PDF the student attached in this chat (with th
 A list of many students: the model is told to read only the row whose name contains the first and the last name given, and to return the name on that row (`matched_name`). The code checks it (`names_match` in `services/grade_tools.py`) and refuses another student's row. The row used is returned as `row_read`, so the student can see it. In an exam list the "Pontos" column (0-200) is used.
 
 On a list without names the CF column (final grade) is read, and `row_read` is "line N". The student must check the grades shown, because counting lines on a photo can go wrong.
+An overall average for a school year ("10th year average: 15") is returned as an entry with `year_average: true`.
 
 Returns: `{entries, count, skipped, row_read?, current_year?, track?}`. `current_year` and `track` are returned only when the document shows them; they are never guessed.
 Failures (error results): no file uploaded; a `file_number` that does not exist; a non-Portuguese transcript; the file lists many students and no name was given; the name is not on the list, or more than one row could match; no grades could be read.
@@ -105,7 +106,7 @@ Compares the student's saved programs with their grade (safe, target or reach fo
 |---|---|---|
 | `grade_200` | number | Uses the saved admission average when omitted |
 
-Returns: one entry per saved program with its last-placed grade and chance. With saved exam grades the chance uses each program's own exams and weights, as in the chat and on the map.
+Returns: one entry per saved program with its last-placed grade and chance. With saved exam grades the chance uses each program's own exams and weights, as in the chat and on the map.  A `grade_200` that only repeats the saved average is ignored, so the same formulas are still used.
 Failures: error result `No grade known yet. Ask for the student's grades first.`
 
 ---
@@ -120,7 +121,7 @@ Finds programs for a degree. Each result carries the last-placed grade (and last
 | `degree_name` | string, **required** | For example `Engenharia Informática` |
 | `grade_200` | number | Uses the saved admission average when omitted |
 | `region` | string | City or region, such as Lisbon. Always set when the student names a place |
-| `institution` | string | One school, written as university and faculty |
+| `institution` | string | One school, written as university and faculty, or a common short name (`NOVA FCT`, `ISEG`, `FEUP`) |
 | `show_map` | boolean | `true` only when the student asks to see, browse, compare or map |
 | `limit` | integer | Default 30, maximum 60 |
 
@@ -176,7 +177,10 @@ When a program is a reach, finds similar programs (same DGES field or a similar 
 | `institution_name` | string, **required** | |
 | `region` | string | Optional city or region to stay in, in Portuguese or English (`Lisboa` or `Lisbon`) |
 | `entries` | array | Grades given in the chat |
+| `grade_200` | number | One overall admission grade. Used only when the separate school and exam grades are not known |
 | `limit` | integer | Default 6, maximum 12 |
+
+With only `grade_200`, the chance is an estimate: the overall grade is compared with each cut-off, and each program also carries `exams_needed`, so the student can check whether they have the right exams.
 
 Failures: error results for program not found and for no grades known; a `message` when no safe or target alternatives exist.
 
@@ -215,7 +219,7 @@ The Career Discovery quiz: 10 abstract, imaginative questions (an image, a place
 | `restart` | boolean | Throw away progress and start again |
 | `language` | string | `English` or `Portuguese`: the language the student writes in. The model passes it, and the questions are written in it |
 
-Returns: the next question with its number (`total_questions` is 10), or the final result when done. The questions are written by the model; if that fails, a fixed list of fallback questions is used. The final result is requested as structured output (`SECTOR_REPORT` in `config/schemas.py`) and the report is rendered from it.
+Returns: the next question with its number (`total_questions` is 10), or the final result when done. The questions are written by the model. Each of the 10 has its own theme (`SECTOR_THEMES` in `services/quiz_functions.py`), and the model is shown every earlier question. A draft that reuses a picture from an earlier question is thrown away and the model is asked again, 3 tries in all. If that fails, a fixed list of fallback questions is used. The final result is requested as structured output (`SECTOR_REPORT` in `config/schemas.py`) and the report is rendered from it.
 
 A question that follows an answer also carries `direct_reply` (the same text). When a round has only this one successful function call and the result has `direct_reply`, the engine shows that text to the student as it is and does not make another model call to repeat it. The first question (the model introduces the quiz) and the final result (the model presents it) have no `direct_reply`. The fixed fallback questions are English only, so for a Portuguese student they carry no `direct_reply` and the model translates them.
 
@@ -266,7 +270,7 @@ Other results: `{covered: true, passages: [], message: "Nothing matched in the c
 ## Resources
 
 ### `get_exam_papers`
-No parameters. Returns `{links, tip}`: links to the official IAVE national exam papers, current year and the archive.
+No parameters. Returns `{links, tip}`: links to the official national exam papers from EduQA (formerly IAVE), current year and the archive.
 
 ### `get_scholarships`
 No parameters. Returns `{scholarships}`: links to DGES, FCT and Erasmus+ aid.
