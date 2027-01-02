@@ -721,3 +721,28 @@ It is free, supports Streamlit natively, stores secrets, and redeploys after eve
 | `REDIRECT_URI` | no | The address of the app, for Google sign-in |
 
 ---
+
+## Known Limits
+
+- **Reply time:** a median of 13.6 seconds over 22 test turns, because model calls run one after the other. The study-resources search is slower. On 1 January 2027, while Gemini was overloaded, 21 of 23 replies took 11 to 22 seconds and two took 38 and 45.
+- **Coverage:** only Portugal and only the first phase of the national contest. Degree descriptions cover three universities.
+- **Map:** positions are per town, not per building.
+- **Alternatives:** "similar" means the same DGES field or a similar name, so some suggestions are loose matches.
+- **Backup models:** they keep the app working, but their wording can be weaker than the main model's.
+- **Email:** addresses typed at registration are not verified. Google sign-in verifies them.
+- **Data scripts:** the script that collected the requirements table is not in the repository.
+
+---
+
+## Future Enhancements
+
+1. **Faster replies:** stream the text and run independent function calls in parallel.
+2. **Semantic search:** compare embeddings with BM25 on real questions, and switch only if they find the right page clearly more often.
+3. **More universities** with degree descriptions.
+4. **More years of cut-offs,** for a trend based on more than two years.
+5. **International students,** which needs different data and rules.
+6. **Email verification** at registration.
+
+---
+
+End of Architecture Documentation
